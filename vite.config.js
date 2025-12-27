@@ -7,7 +7,7 @@ export default defineConfig({
     plugins: [
         laravel({
             // 2. Đổi app.js thành app.tsx vì bạn dùng TypeScript
-            input: ['resources/css/app.css', 'resources/js/app.tsx'],
+            input: ['resources/css/app.css', 'resources/js/index.tsx'],
             refresh: true,
         }),
         react(), // 3. Thêm plugin react vào danh sách

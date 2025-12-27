@@ -90,7 +90,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
                 <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">3 việc ưu tiên (80/20)</p>
               </div>
             </div>
-            
+
             <div className="space-y-4">
               {[
                 { text: "Ưu tiên thu 5 khoản nợ > 7 ngày", action: "Mở danh sách", id: "billing-ar" },
@@ -123,10 +123,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
           { id: 'maintenance-sl', label: 'Bảo trì', value: '7 Open', sub: '2 quá hạn xử lý', icon: 'Wrench', color: 'bg-rose-600' },
           { id: 'ai-strategy', label: 'AI Risk', value: '3 Alerts', sub: 'Rủi ro vận hành', icon: 'Sparkles', color: 'bg-slate-900' },
         ].map((stat) => (
-          <div 
-            key={stat.label} 
+          <div
+            key={stat.label}
             onClick={() => onModuleSelect(stat.id)}
-            className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-xl transition-all cursor-pointer active:scale-95 group"
+            className="bg-white p-6 rounded-4xl border border-slate-100 shadow-sm hover:shadow-xl transition-all cursor-pointer active:scale-95 group"
           >
             <div className={`${stat.color} w-10 h-10 rounded-xl flex items-center justify-center text-white mb-4 shadow-lg group-hover:scale-110 transition-transform`}>
               <Icon name={stat.icon} className="w-5 h-5" />
@@ -159,7 +159,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
                <button className="px-4 py-2 text-slate-400 text-[10px] font-black uppercase tracking-widest">90 Ngày</button>
             </div>
           </div>
-          <div className="h-[300px]">
+          <div className="h-75">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={trendData}>
                 <defs>

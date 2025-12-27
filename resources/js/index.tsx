@@ -1,16 +1,12 @@
-import './bootstrap';
-import '../css/app.css'; // Đảm bảo Tailwind v4 được load
+import '../css/app.css';
+import { createRoot } from 'react-dom/client';
+import { createInertiaApp } from '@inertiajs/react';
+import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import App from './App'; // Trỏ đúng vào file App.tsx vừa copy sang
-
-const rootElement = document.getElementById('root'); // ID này phải khớp với Blade
-
-if (rootElement) {
-    ReactDOM.createRoot(rootElement).render(
-        <React.StrictMode>
-            <App />
-        </React.StrictMode>
-    );
-}
+createInertiaApp({
+    title: (title) => title ? `${title} - InnMaster Pro AI` : 'InnMaster Pro AI',
+    resolve: name => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
+    setup({ el, App, props }) {
+        createRoot(el).render(<App {...props} />);
+    },
+});

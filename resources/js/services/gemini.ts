@@ -7,7 +7,7 @@ export class GeminiService {
   private readonly MODEL_NAME = 'gemini-2.0-flash'; // Updated to valid model name
 
   constructor() {
-    this.ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
+    this.ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
   }
 
   private getSystemPrompt() {
@@ -43,8 +43,8 @@ OUTPUT:
 
   async getStructuredHelp(query: string, context: any): Promise<AISmartResponse> {
     try {
-      this.ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
-      
+      this.ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
+
       const response = await this.ai.models.generateContent({
         model: this.MODEL_NAME,
         contents: `CONTEXT DATA: ${JSON.stringify(context)}. USER QUERY: ${query}`,
@@ -62,8 +62,8 @@ OUTPUT:
                   properties: {
                     label: { type: Type.STRING },
                     type: { type: Type.STRING, enum: ['navigate', 'filter', 'modal', 'copy'] },
-                    payload: { 
-                      type: Type.OBJECT, 
+                    payload: {
+                      type: Type.OBJECT,
                       properties: {
                         moduleId: { type: Type.STRING },
                         filter: { type: Type.STRING },

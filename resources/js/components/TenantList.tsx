@@ -4,167 +4,187 @@ import { Tenant } from '../types';
 import { Icon } from './Icons';
 
 interface TenantListProps {
-  tenants: Tenant[];
-  onSelectTenant: (tenant: Tenant) => void;
-  onAction: (action: string, tenant: Tenant) => void;
-  onAddTenant: () => void;
+   tenants: Tenant[];
+   onSelectTenant: (tenant: Tenant) => void;
+   onAction: (action: string, tenant: Tenant) => void;
+   onAddTenant: () => void;
 }
 
 export const TenantList: React.FC<TenantListProps> = ({ tenants, onSelectTenant, onAction, onAddTenant }) => {
-  const [filter, setFilter] = useState<'all' | 'active' | 'expiring' | 'debt'>('all');
-  const [search, setSearch] = useState("");
+   const [filter, setFilter] = useState<'all' | 'active' | 'expiring' | 'debt'>('all');
+   const [search, setSearch] = useState("");
 
-  const filteredTenants = tenants.filter(t => {
-    const matchSearch = t.name.toLowerCase().includes(search.toLowerCase()) || 
-                        t.phone.includes(search) || 
-                        t.roomName.toLowerCase().includes(search.toLowerCase());
-    
-    if (filter === 'all') return matchSearch;
-    if (filter === 'active') return matchSearch && t.status === 'active';
-    if (filter === 'expiring') return matchSearch && t.status === 'expiring';
-    if (filter === 'debt') return matchSearch && t.debt > 0;
-    return matchSearch;
-  });
+   const getActiveContract = (tenant: Tenant) => {
+      return tenant.contracts?.find(c => c.status === 'active');
+   };
 
-  return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      
-      {/* Control Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-         <div className="flex flex-wrap items-center gap-2">
-            {[
-               { id: 'all', label: 'Tất cả' },
-               { id: 'active', label: 'Đang ở' },
-               { id: 'expiring', label: 'Sắp hết hạn' },
-               { id: 'debt', label: 'Có nợ' },
-            ].map(btn => (
-               <button
-                 key={btn.id}
-                 onClick={() => setFilter(btn.id as any)}
-                 className={`px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                   filter === btn.id 
-                     ? 'bg-slate-900 text-white shadow-lg' 
-                     : 'bg-slate-50 text-slate-400 hover:bg-slate-100'
-                 }`}
-               >
-                 {btn.label}
-               </button>
-            ))}
-         </div>
+   const filteredTenants = tenants.filter(t => {
+      const tenantName = t.full_name || t.name || '';
+      const tenantPhone = t.phone || '';
+      const activeContract = getActiveContract(t);
+      const roomName = t.roomName || activeContract?.room?.code || '';
 
-         <div className="flex items-center space-x-4 w-full lg:w-auto">
-            <div className="relative group flex-1 lg:w-64">
-               <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300">
+      const matchSearch = tenantName.toLowerCase().includes(search.toLowerCase()) ||
+         tenantPhone.includes(search) ||
+         roomName.toLowerCase().includes(search.toLowerCase());
+
+      if (filter === 'all') return matchSearch;
+      if (filter === 'active') return matchSearch && (t.status === 'active' || !t.status);
+      if (filter === 'expiring') return matchSearch && t.status === 'expiring';
+      if (filter === 'debt') return matchSearch && (t.debt || 0) > 0;
+      return matchSearch;
+   });
+
+   const formatDate = (dateString?: string) => {
+      if (!dateString) return '---';
+      return new Date(dateString).toLocaleDateString('vi-VN');
+   };
+
+   return (
+      <div className="space-y-6 animate-in fade-in duration-500 pb-20">
+
+         {/* Compact Control Bar */}
+         <div className="flex items-center justify-between gap-4 bg-white p-4 rounded-[2rem] border border-slate-100 shadow-sm sticky top-0 z-20">
+            <div className="flex items-center bg-slate-50 p-1.5 rounded-2xl">
+               {[
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'debt', label: 'Công nợ', icon: 'AlertCircle' },
+                  { id: 'expiring', label: 'Sắp hết hạn', icon: 'Clock' },
+               ].map(btn => (
+                  <button
+                     key={btn.id}
+                     onClick={() => setFilter(btn.id as any)}
+                     className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center space-x-2 ${filter === btn.id
+                        ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-100'
+                        : 'text-slate-400 hover:text-slate-600'
+                        }`}
+                  >
+                     {btn.icon && <Icon name={btn.icon} className="w-3 h-3" />}
+                     <span>{btn.label}</span>
+                  </button>
+               ))}
+            </div>
+
+            <div className="flex-1 max-w-md relative group">
+               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-hover:text-blue-500 transition-colors">
                   <Icon name="Search" className="w-4 h-4" />
                </span>
-               <input 
-                 type="text" 
-                 value={search}
-                 onChange={(e) => setSearch(e.target.value)}
-                 placeholder="Tìm tên, SĐT, phòng..."
-                 className="w-full pl-12 pr-6 py-3.5 bg-slate-50 border border-transparent rounded-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/5 focus:border-blue-200 transition-all font-bold text-xs"
+               <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm kiếm khách thuê..."
+                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 font-bold text-xs transition-all"
                />
             </div>
-            <button 
+
+            <button
                onClick={onAddTenant}
-               className="p-3.5 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-200 hover:bg-blue-700 active:scale-95 transition-all"
+               className="p-3 bg-slate-900 text-white rounded-2xl hover:bg-blue-600 transition-colors active:scale-95 shadow-lg shadow-slate-200"
             >
                <Icon name="Plus" className="w-5 h-5" />
             </button>
          </div>
-      </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
-         <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-               <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100">
-                     <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Khách thuê</th>
-                     <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Phòng</th>
-                     <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Hợp đồng</th>
-                     <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Công nợ</th>
-                     <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Thao tác</th>
-                  </tr>
-               </thead>
-               <tbody className="divide-y divide-slate-50">
-                  {filteredTenants.map((tenant) => (
-                     <tr key={tenant.id} className="hover:bg-blue-50/30 transition-colors group cursor-pointer" onClick={() => onSelectTenant(tenant)}>
-                        <td className="px-8 py-5">
-                           <div className="flex items-center space-x-4">
-                              <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-black text-slate-500 text-sm">
-                                 {tenant.name.charAt(0)}
-                              </div>
-                              <div>
-                                 <p className="text-sm font-bold text-slate-900">{tenant.name}</p>
-                                 <p className="text-xs text-slate-400 font-medium">{tenant.phone}</p>
-                              </div>
-                              {tenant.riskTags && tenant.riskTags.length > 0 && (
-                                 <span className="w-2 h-2 rounded-full bg-amber-500" title="Có lưu ý"></span>
-                              )}
+         {/* Modern List View - Replacing Table for better UX */}
+         <div className="grid grid-cols-1 gap-3">
+            {filteredTenants.map((tenant) => {
+               const displayName = tenant.full_name || tenant.name || 'N/A';
+               const displayPhone = tenant.phone || 'N/A';
+               const activeContract = getActiveContract(tenant);
+               const displayRoom = tenant.roomName || activeContract?.room?.code || 'Chưa xếp';
+               const displayDebt = tenant.debt || 0;
+               const contractEnd = tenant.contractEnd || activeContract?.end_date;
+
+               // Determine Status Color
+               const isExpiring = tenant.status === 'expiring' || (contractEnd && new Date(contractEnd) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+               const hasDebt = displayDebt > 0;
+
+               return (
+                  <div
+                     key={tenant.id}
+                     onClick={() => onSelectTenant(tenant)}
+                     className="group bg-white p-5 rounded-3xl border border-slate-100 hover:border-blue-200 hover:shadow-lg transition-all cursor-pointer flex items-center justify-between"
+                  >
+                     {/* Left: Identity */}
+                     <div className="flex items-center space-x-5 min-w-[30%]">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-md ${hasDebt ? 'bg-rose-500' : 'bg-slate-900'}`}>
+                           {displayName.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                           <h4 className="font-black text-slate-800 text-sm group-hover:text-blue-600 transition-colors">{displayName}</h4>
+                           <div className="flex items-center space-x-2 mt-1">
+                              <span className="text-[11px] font-bold text-slate-400 font-mono tracking-wider">{displayPhone}</span>
+                              <button
+                                 onClick={(e) => { e.stopPropagation(); window.location.href = `tel:${displayPhone}`; }}
+                                 className="p-1 bg-slate-50 rounded-md text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors"
+                              >
+                                 <Icon name="Phone" className="w-3 h-3" />
+                              </button>
                            </div>
-                        </td>
-                        <td className="px-8 py-5">
-                           <span className="px-3 py-1 bg-slate-100 rounded-lg text-xs font-bold text-slate-700">{tenant.roomName}</span>
-                        </td>
-                        <td className="px-8 py-5">
-                           <div className="flex flex-col">
-                              <span className={`text-xs font-bold ${tenant.status === 'expiring' ? 'text-amber-600' : 'text-slate-600'}`}>
-                                 {tenant.status === 'expiring' ? 'Sắp hết hạn' : 'Đang ở'}
+                        </div>
+                     </div>
+
+                     {/* Middle: Room & Contract */}
+                     <div className="flex items-center space-x-8">
+                        <div>
+                           <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Phòng</span>
+                           <span className="px-3 py-1 bg-slate-100 rounded-lg text-xs font-black text-slate-700">{displayRoom}</span>
+                        </div>
+                        <div className="hidden md:block">
+                           <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Hợp đồng đến</span>
+                           <div className="flex items-center space-x-2">
+                              {isExpiring && <Icon name="AlertCircle" className="w-3 h-3 text-amber-500 animate-pulse" />}
+                              <span className={`text-xs font-bold ${isExpiring ? 'text-amber-600' : 'text-slate-600'}`}>
+                                 {formatDate(contractEnd)}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-medium">Hết: {tenant.contractEnd}</span>
                            </div>
-                        </td>
-                        <td className="px-8 py-5">
-                           <span className={`text-xs font-black ${tenant.debt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                              {tenant.debt > 0 ? `${tenant.debt.toLocaleString()}đ` : '0đ'}
-                           </span>
-                        </td>
-                        <td className="px-8 py-5 text-right">
-                           <div className="flex items-center justify-end space-x-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-                              <button 
-                                 title="Gọi điện"
-                                 className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-blue-600 border border-transparent hover:border-slate-200 transition-all"
-                              >
-                                 <Icon name="Phone" className="w-4 h-4" />
-                              </button>
-                              {tenant.debt > 0 && (
-                                 <button 
-                                    onClick={() => onAction('remind-debt', tenant)}
-                                    title="Nhắc nợ"
-                                    className="p-2 hover:bg-rose-50 rounded-lg text-slate-400 hover:text-rose-600 border border-transparent hover:border-rose-100 transition-all"
-                                 >
-                                    <Icon name="Send" className="w-4 h-4" />
-                                 </button>
-                              )}
-                              {tenant.status === 'expiring' && (
-                                 <button 
-                                    onClick={() => onAction('renew-contract', tenant)}
-                                    title="Gia hạn"
-                                    className="p-2 hover:bg-indigo-50 rounded-lg text-slate-400 hover:text-indigo-600 border border-transparent hover:border-indigo-100 transition-all"
-                                 >
-                                    <Icon name="FileText" className="w-4 h-4" />
-                                 </button>
-                              )}
-                              <button 
-                                 onClick={() => onSelectTenant(tenant)}
-                                 className="p-2 hover:bg-white rounded-lg text-slate-400 hover:text-blue-600 border border-transparent hover:border-slate-200 shadow-sm"
-                              >
-                                 <Icon name="ArrowRight" className="w-4 h-4" />
-                              </button>
+                        </div>
+                     </div>
+
+                     {/* Right: Actions & Debt */}
+                     <div className="flex items-center space-x-6">
+                        {displayDebt > 0 ? (
+                           <div className="text-right">
+                              <span className="block text-[9px] font-bold text-rose-400 uppercase tracking-widest mb-0.5">Nợ phải thu</span>
+                              <span className="text-sm font-black text-rose-600">{displayDebt.toLocaleString()}đ</span>
                            </div>
-                        </td>
-                     </tr>
-                  ))}
-               </tbody>
-            </table>
+                        ) : (
+                           <div className="text-right hidden sm:block">
+                              <span className="block text-[9px] font-bold text-emerald-400 uppercase tracking-widest mb-0.5">Trạng thái</span>
+                              <span className="text-xs font-black text-emerald-600">Đã thanh toán</span>
+                           </div>
+                        )}
+
+                        <div className="flex items-center space-x-2 pl-4 border-l border-slate-100">
+                           {hasDebt && (
+                              <button
+                                 onClick={(e) => { e.stopPropagation(); onAction('remind-debt', tenant); }}
+                                 className="p-3 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+                                 title="Gửi nhắc nợ"
+                              >
+                                 <Icon name="Send" className="w-4 h-4" />
+                              </button>
+                           )}
+                           <button className="p-3 bg-slate-50 text-slate-400 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-all">
+                              <Icon name="ArrowRight" className="w-4 h-4" />
+                           </button>
+                        </div>
+                     </div>
+                  </div>
+               );
+            })}
          </div>
+
          {filteredTenants.length === 0 && (
-            <div className="p-10 text-center text-slate-400">
-               <p className="text-sm font-bold italic">Không tìm thấy khách thuê phù hợp.</p>
+            <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-[2.5rem]">
+               <Icon name="Users" className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+               <p className="text-sm font-bold text-slate-500">Chưa tìm thấy khách thuê nào</p>
+               <button onClick={onAddTenant} className="mt-4 text-[10px] font-black uppercase tracking-widest text-blue-600 hover:underline">
+                  Thêm khách mới
+               </button>
             </div>
          )}
       </div>
-    </div>
-  );
+   );
 };

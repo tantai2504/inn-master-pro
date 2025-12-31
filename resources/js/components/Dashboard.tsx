@@ -2,22 +2,27 @@
 import React from 'react';
 import { Icon } from './Icons';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-
-const trendData = [
-  { name: '01/05', collected: 400, expected: 600 },
-  { name: '05/05', collected: 800, expected: 900 },
-  { name: '10/05', collected: 1200, expected: 1300 },
-  { name: '15/05', collected: 1100, expected: 1500 },
-  { name: '20/05', collected: 1800, expected: 2000 },
-  { name: '25/05', collected: 2300, expected: 2500 },
-  { name: '30/05', collected: 3100, expected: 3200 },
-];
+import { useDashboard } from '../hooks/useDashboard';
 
 interface DashboardProps {
   onModuleSelect: (id: string) => void;
+  propertyId?: number;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId }) => {
+  const { kpis, worklist, revenueTrend, loading } = useDashboard(propertyId);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <Icon name="Loader" className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-4" />
+          <p className="text-sm font-bold text-slate-600">Đang tải dữ liệu...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
       {/* SECTION 1: TODAY'S FOCUS (WORKLIST + AI) */}
@@ -27,7 +32,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
           <div className="p-8 border-b border-slate-50 flex items-center justify-between">
             <div>
               <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">Hôm nay cần làm gì?</h3>
-              <p className="text-xs font-bold text-slate-400 mt-1 uppercase tracking-widest">Worklist Today • 5 nhiệm vụ nóng</p>
+              <p className="text-xs font-bold text-slate-400 mt-1 uppercase tracking-widest">Worklist Today • {worklist.length} nhiệm vụ nóng</p>
             </div>
             <button className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">Xem tất cả</button>
           </div>
@@ -41,13 +46,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {[
-                  { task: 'Thu tiền: Quá hạn 3 ngày', room: 'P.302', amount: '2.5M', type: 'billing-ar', icon: 'Receipt', color: 'text-amber-600' },
-                  { task: 'Nhắc hợp đồng: Hết hạn (10d)', room: 'P.101', amount: '-', type: 'tenant-mgmt', icon: 'Clock', color: 'text-indigo-600' },
-                  { task: 'Bảo trì: Ticket quá hạn', room: 'P.205', amount: '-', type: 'maintenance-sl', icon: 'Wrench', color: 'text-rose-600' },
-                  { task: 'Check-out: Khách báo rời đi', room: 'P.404', amount: '-', type: 'room-grid', icon: 'Download', color: 'text-blue-600' },
-                  { task: 'Thu tiền: Đợt 2 tháng 5', room: 'P.210', amount: '1.8M', type: 'billing-ar', icon: 'Receipt', color: 'text-emerald-600' },
-                ].map((item, idx) => (
+                {worklist.length > 0 ? worklist.map((item, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/50 transition-colors group">
                     <td className="px-8 py-5">
                       <div className="flex items-center space-x-4">
@@ -71,7 +70,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )) : (
+                  <tr>
+                    <td colSpan={3} className="px-8 py-12 text-center">
+                      <Icon name="CheckCircle" className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+                      <p className="text-sm font-bold text-slate-600">Không có nhiệm vụ nào! 🎉</p>
+                      <p className="text-xs text-slate-400 mt-1">Mọi thứ đang ổn</p>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -134,11 +141,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{stat.label}</p>
             <h3 className="text-xl font-black text-slate-900 tracking-tighter">{stat.value}</h3>
             {stat.isAR ? (
-               <div className="flex space-x-1 mt-2">
-                 <div className="h-1 flex-1 bg-emerald-400 rounded-full" title="0-7 ngày"></div>
-                 <div className="h-1 flex-1 bg-amber-400 rounded-full" title="8-30 ngày"></div>
-                 <div className="h-1 flex-1 bg-rose-400 rounded-full" title=">30 ngày"></div>
-               </div>
+              <div className="flex space-x-1 mt-2">
+                <div className="h-1 flex-1 bg-emerald-400 rounded-full" title="0-7 ngày"></div>
+                <div className="h-1 flex-1 bg-amber-400 rounded-full" title="8-30 ngày"></div>
+                <div className="h-1 flex-1 bg-rose-400 rounded-full" title=">30 ngày"></div>
+              </div>
             ) : (
               <p className="text-[10px] font-bold text-slate-400 mt-1">{stat.sub}</p>
             )}
@@ -155,26 +162,32 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect }) => {
               <p className="text-sm font-bold text-slate-400 italic">Thực thu vs Dự kiến (30 ngày gần nhất)</p>
             </div>
             <div className="flex bg-slate-100 p-1.5 rounded-xl">
-               <button className="px-4 py-2 bg-white rounded-lg shadow-sm text-[10px] font-black uppercase tracking-widest">30 Ngày</button>
-               <button className="px-4 py-2 text-slate-400 text-[10px] font-black uppercase tracking-widest">90 Ngày</button>
+              <button className="px-4 py-2 bg-white rounded-lg shadow-sm text-[10px] font-black uppercase tracking-widest">30 Ngày</button>
+              <button className="px-4 py-2 text-slate-400 text-[10px] font-black uppercase tracking-widest">90 Ngày</button>
             </div>
           </div>
-          <div className="h-75">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData}>
-                <defs>
-                  <linearGradient id="colorCol" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 700}} dy={15} />
-                <Tooltip contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 10px 30px rgba(0,0,0,0.1)' }} />
-                <Area type="monotone" dataKey="collected" stroke="#10b981" strokeWidth={3} fill="url(#colorCol)" />
-                <Area type="monotone" dataKey="expected" stroke="#3b82f6" strokeWidth={2} fill="none" strokeDasharray="5 5" />
-              </AreaChart>
-            </ResponsiveContainer>
+          <div className="h-[300px] w-full">
+            {revenueTrend && revenueTrend.length > 0 ? (
+              <ResponsiveContainer width="100%" height={300}>
+                <AreaChart data={revenueTrend}>
+                  <defs>
+                    <linearGradient id="colorCol" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.1} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }} dy={15} />
+                  <Tooltip contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 10px 30px rgba(0,0,0,0.1)' }} />
+                  <Area type="monotone" dataKey="collected" stroke="#10b981" strokeWidth={3} fill="url(#colorCol)" />
+                  <Area type="monotone" dataKey="expected" stroke="#3b82f6" strokeWidth={2} fill="none" strokeDasharray="5 5" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full">
+                <p className="text-sm text-slate-400">Đang tải dữ liệu biểu đồ...</p>
+              </div>
+            )}
           </div>
         </div>
 

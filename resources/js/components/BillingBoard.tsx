@@ -1,199 +1,309 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Invoice } from '../types';
 import { Icon } from './Icons';
+import { useInvoices } from '../hooks/useInvoices';
+import { BillingActionModal } from './BillingActionModal';
+import { InvoiceDetailDrawer } from './InvoiceDetailDrawer';
+import { invoiceApi } from '../services/api';
 
 interface BillingBoardProps {
-  invoices: Invoice[];
-  onSelectInvoice: (invoice: Invoice) => void;
-  onAction: (action: string, invoice: Invoice) => void;
-  onGenerateCycle: () => void;
+   propertyId: number;
 }
 
-export const BillingBoard: React.FC<BillingBoardProps> = ({ invoices, onSelectInvoice, onAction, onGenerateCycle }) => {
-  const [filter, setFilter] = useState<'all' | 'unpaid' | 'overdue' | 'paid'>('all');
-  const [search, setSearch] = useState("");
+export const BillingBoard: React.FC<BillingBoardProps> = ({ propertyId }) => {
+   const { invoices, stats, loading, fetchInvoices, generateInvoices, recordPayment, sendReminder, recordUtilities } = useInvoices(propertyId);
+   const [currentMonth, setCurrentMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+   const [filter, setFilter] = useState('all');
+   const [search, setSearch] = useState("");
 
-  const filteredInvoices = invoices.filter(inv => {
-    const matchSearch = inv.roomName.toLowerCase().includes(search.toLowerCase()) || 
-                        inv.tenantName.toLowerCase().includes(search.toLowerCase());
-    
-    if (filter === 'all') return matchSearch;
-    if (filter === 'unpaid') return matchSearch && inv.status === 'pending';
-    if (filter === 'overdue') return matchSearch && inv.status === 'overdue';
-    if (filter === 'paid') return matchSearch && inv.status === 'paid';
-    return matchSearch;
-  });
+   // Modal State
+   const [isModalOpen, setIsModalOpen] = useState(false);
+   const [modalType, setModalType] = useState<'record-payment' | 'send-reminder' | 'generate-cycle' | 'utility-input' | null>(null);
+   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
-  const totalCollected = invoices.reduce((sum, inv) => sum + inv.paidAmount, 0);
-  const totalExpected = invoices.reduce((sum, inv) => sum + inv.amount, 0);
-  const overdueCount = invoices.filter(inv => inv.status === 'overdue').length;
-  const totalDebt = totalExpected - totalCollected;
+   // Drawer State
+   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null);
 
-  return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-       
-       {/* Top KPI Cards */}
-       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm flex items-center justify-between">
-             <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Đã thu / Dự kiến</p>
-                <div className="flex items-baseline space-x-1">
-                   <h3 className="text-2xl font-black text-emerald-600 tracking-tight">{totalCollected.toLocaleString()}</h3>
-                   <span className="text-sm font-bold text-slate-400">/ {totalExpected.toLocaleString()}</span>
-                </div>
-             </div>
-             <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600">
-                <Icon name="PieChart" className="w-6 h-6" />
-             </div>
-          </div>
-          <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm flex items-center justify-between">
-             <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hóa đơn Quá hạn</p>
-                <h3 className="text-2xl font-black text-rose-600 tracking-tight">{overdueCount}</h3>
-             </div>
-             <div className="w-12 h-12 bg-rose-50 rounded-2xl flex items-center justify-center text-rose-600">
-                <Icon name="AlertTriangle" className="w-6 h-6" />
-             </div>
-          </div>
-          <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm flex items-center justify-between">
-             <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Tổng nợ hiện tại</p>
-                <h3 className="text-2xl font-black text-slate-900 tracking-tight">{totalDebt.toLocaleString()}</h3>
-             </div>
-             <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-500">
-                <Icon name="DollarSign" className="w-6 h-6" />
-             </div>
-          </div>
-       </div>
+   useEffect(() => {
+      fetchInvoices({ month: currentMonth });
+   }, [propertyId, currentMonth, fetchInvoices]);
 
-       {/* Control Bar */}
-       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
-         <div className="flex flex-wrap items-center gap-2">
+   const handleAction = (type: string, invoice?: Invoice) => {
+      if (type === 'create-cycle') {
+         setModalType('generate-cycle');
+         setIsModalOpen(true);
+      } else if (invoice) {
+         setSelectedInvoice(invoice);
+         setModalType(type as any);
+         setIsModalOpen(true);
+      }
+   };
+
+   const handleViewInvoice = async (inv: Invoice) => {
+      try {
+         setViewInvoice(inv);
+         const res = await invoiceApi.getDetail(inv.id);
+         if (res.data.data) {
+            const d = res.data.data;
+            const merged: any = {
+               ...d.base,
+               items: d.items,
+               payments: d.payments,
+               reminders: d.reminders,
+               total_amount: d.amounts.total,
+               paid_amount: d.amounts.paid,
+               balance_amount: d.amounts.balance,
+               status: d.status,
+               due_date: d.due_date,
+               period_start: d.period_start,
+               period_end: d.period_end,
+               roomName: d.base.room?.code,
+               tenantName: d.base.tenant?.full_name || d.base.tenant?.name,
+            };
+            setViewInvoice(merged);
+         }
+      } catch (e) {
+         console.error("Fetch Detail Error", e);
+      }
+   };
+
+   const handleModalSubmit = async (data: any) => {
+      if (data.actionType === 'generate-cycle') {
+         try {
+            await generateInvoices({ month: currentMonth, dry_run: false });
+            alert("Đã tạo kỳ thu thành công!");
+            fetchInvoices({ month: currentMonth });
+         } catch (e: any) {
+            alert("Lỗi: " + e.message);
+         }
+      } else if (data.actionType === 'record-payment') {
+         const success = await recordPayment(data.invoiceId, {
+            amount: data.amount,
+            method: data.method,
+            note: data.note
+         });
+         if (success) {
+            fetchInvoices({ month: currentMonth });
+            if (viewInvoice && viewInvoice.id === data.invoiceId) handleViewInvoice(viewInvoice);
+         }
+      } else if (data.actionType === 'send-reminder') {
+         const success = await sendReminder(data.invoiceId, {
+            channel: 'copy',
+            content: data.content
+         });
+         if (success) {
+            alert("Đã lưu nhắc nhở.");
+            fetchInvoices({ month: currentMonth });
+            if (viewInvoice && viewInvoice.id === data.invoiceId) handleViewInvoice(viewInvoice);
+         }
+      } else if (data.actionType === 'utility-input') {
+         try {
+            const success = await recordUtilities(data.invoiceId, {
+               electricity_old: data.oldElec,
+               electricity_new: data.newElec,
+               water_old: data.oldWater,
+               water_new: data.newWater
+            });
+            if (success) {
+               alert("Đã cập nhật chỉ số điện nước.");
+               fetchInvoices({ month: currentMonth });
+               if (viewInvoice && viewInvoice.id === data.invoiceId) handleViewInvoice(viewInvoice);
+            }
+         } catch (e: any) {
+            alert("Lỗi: " + e.message);
+         }
+      }
+   };
+
+   const filteredInvoices = invoices.filter(inv => {
+      const roomCode = inv.room?.code || inv.roomName || '';
+      const tenantName = inv.tenant?.name || inv.tenant?.full_name || inv.tenantName || '';
+      const matchSearch = roomCode.toLowerCase().includes(search.toLowerCase()) ||
+         tenantName.toLowerCase().includes(search.toLowerCase());
+      if (!matchSearch) return false;
+      if (filter === 'all') return true;
+      if (filter === 'overdue') return inv.overdue_days > 0;
+      return inv.status === filter;
+   });
+
+   return (
+      <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+         {/* 1. Stats Bar */}
+         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+            <div className="flex-none w-72 bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-[2rem] p-6 text-white shadow-xl shadow-indigo-200">
+               <div className="flex justify-between items-start mb-6">
+                  <div className="p-3 bg-white/10 rounded-2xl backdrop-blur-sm">
+                     <Icon name="DollarSign" className="w-6 h-6 text-indigo-100" />
+                  </div>
+                  <span className="px-3 py-1 bg-white/10 rounded-lg text-[10px] font-black uppercase tracking-widest backdrop-blur-sm">Tháng {currentMonth}</span>
+               </div>
+               <div>
+                  <p className="text-indigo-100 text-xs font-bold uppercase tracking-wider mb-1">Tổng dự thu</p>
+                  <h3 className="text-3xl font-black mb-1">{stats?.expected_total?.toLocaleString() || 0}đ</h3>
+                  <div className="flex items-center text-xs font-medium text-indigo-200">
+                     <span>Còn lại: {stats?.balance_total?.toLocaleString() || 0}đ</span>
+                  </div>
+               </div>
+            </div>
+
             {[
-               { id: 'all', label: 'Tất cả' },
-               { id: 'unpaid', label: 'Chưa thu' },
-               { id: 'overdue', label: 'Quá hạn' },
-               { id: 'paid', label: 'Đã thu' },
-            ].map(btn => (
-               <button
-                 key={btn.id}
-                 onClick={() => setFilter(btn.id as any)}
-                 className={`px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                   filter === btn.id 
-                     ? 'bg-slate-900 text-white shadow-lg' 
-                     : 'bg-slate-50 text-slate-400 hover:bg-slate-100'
-                 }`}
-               >
-                 {btn.label}
-               </button>
+               { label: 'Đã thu', value: stats?.collected_total || 0, count: stats?.counts?.paid_count || 0, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+               { label: 'Chưa thu', value: stats?.balance_total || 0, count: stats?.counts?.unpaid_count + stats?.counts?.partial_count || 0, color: 'text-amber-600', bg: 'bg-amber-50' },
+               { label: 'Quá hạn', value: null, count: stats?.counts?.overdue_count || 0, color: 'text-rose-600', bg: 'bg-rose-50' },
+            ].map((stat, idx) => (
+               <div key={idx} className="flex-none w-48 bg-white rounded-[2rem] p-6 border border-slate-100 shadow-sm flex flex-col justify-between">
+                  <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">{stat.label}</p>
+                  <div>
+                     {stat.value !== null && <h4 className={`text-xl font-black ${stat.color} mb-1`}>{stat.value.toLocaleString()}</h4>}
+                     <p className="text-xs font-bold text-slate-500">{stat.count} Hóa đơn</p>
+                  </div>
+               </div>
             ))}
          </div>
 
-         <div className="flex items-center space-x-4 w-full lg:w-auto">
-            <div className="relative group flex-1 lg:w-64">
-               <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300">
-                  <Icon name="Search" className="w-4 h-4" />
-               </span>
-               <input 
-                 type="text" 
-                 value={search}
-                 onChange={(e) => setSearch(e.target.value)}
-                 placeholder="Tìm phòng hoặc tên khách..."
-                 className="w-full pl-12 pr-6 py-3.5 bg-slate-50 border border-transparent rounded-2xl focus:outline-none focus:ring-4 focus:ring-blue-500/5 focus:border-blue-200 transition-all font-bold text-xs"
-               />
+         {/* 2. Controls */}
+         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100">
+            <div className="flex items-center space-x-2 overflow-x-auto">
+               {['all', 'unpaid', 'overdue', 'paid'].map(f => (
+                  <button
+                     key={f}
+                     onClick={() => setFilter(f)}
+                     className={`px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${filter === f ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'
+                        }`}
+                  >
+                     {f === 'all' ? 'Tất cả' : f === 'unpaid' ? 'Chưa thu' : f === 'overdue' ? 'Quá hạn' : 'Đã thu'}
+                  </button>
+               ))}
             </div>
-            <button 
-               onClick={onGenerateCycle}
-               className="px-6 py-3.5 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-200 hover:bg-blue-700 active:scale-95 transition-all text-[10px] font-black uppercase tracking-widest whitespace-nowrap"
-            >
-               + Tạo kỳ thu
-            </button>
-         </div>
-       </div>
 
-       {/* Action Table */}
-       <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-             <table className="w-full text-left border-collapse">
-                <thead>
-                   <tr className="bg-slate-50/50 border-b border-slate-100">
-                      <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Phòng / Khách</th>
-                      <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Cần thu</th>
-                      <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Trạng thái</th>
-                      <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Hạn đóng</th>
-                      <th className="px-8 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Thao tác nhanh</th>
-                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                   {filteredInvoices.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-blue-50/30 transition-colors group cursor-pointer" onClick={() => onSelectInvoice(inv)}>
-                         <td className="px-8 py-5">
-                            <div className="flex items-center space-x-4">
-                               <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-black text-slate-500 text-sm">
-                                  {inv.roomName}
-                               </div>
-                               <div>
-                                  <p className="text-sm font-bold text-slate-900">{inv.tenantName}</p>
-                                  {inv.payments && inv.payments.length > 0 && inv.status !== 'paid' && (
-                                     <p className="text-[10px] text-emerald-600 font-bold">Đã thu: {inv.paidAmount.toLocaleString()}đ</p>
-                                  )}
-                               </div>
-                            </div>
-                         </td>
-                         <td className="px-8 py-5 text-right">
-                            <span className="text-sm font-black text-slate-900">{(inv.amount - inv.paidAmount).toLocaleString()}đ</span>
-                         </td>
-                         <td className="px-8 py-5">
-                            {inv.status === 'overdue' ? (
-                               <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-lg text-[10px] font-black uppercase tracking-widest">Quá hạn {inv.agingDays} ngày</span>
-                            ) : inv.status === 'paid' ? (
-                               <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-lg text-[10px] font-black uppercase tracking-widest">Đã thu đủ</span>
-                            ) : (
-                               <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-widest">Chờ thu</span>
-                            )}
-                         </td>
-                         <td className="px-8 py-5">
-                             <span className="text-xs font-bold text-slate-600">{inv.dueDate}</span>
-                         </td>
-                         <td className="px-8 py-5 text-right">
-                            <div className="flex items-center justify-end space-x-2" onClick={(e) => e.stopPropagation()}>
-                               {inv.status !== 'paid' && (
-                                  <>
-                                     <button 
-                                        onClick={() => onAction('record-payment', inv)}
-                                        className="px-4 py-2 bg-emerald-600 text-white rounded-lg shadow-sm hover:bg-emerald-700 transition-all text-[10px] font-black uppercase tracking-widest"
-                                     >
-                                        Thu tiền
-                                     </button>
-                                     <button 
-                                        onClick={() => onAction('send-reminder', inv)}
-                                        className="p-2 bg-white border border-slate-200 text-slate-400 hover:text-blue-600 rounded-lg hover:border-blue-200 transition-all"
-                                        title="Nhắc nợ"
-                                     >
-                                        <Icon name="Send" className="w-4 h-4" />
-                                     </button>
-                                  </>
-                               )}
-                               <button 
-                                  onClick={() => onSelectInvoice(inv)}
-                                  className="p-2 bg-white border border-transparent hover:bg-slate-100 text-slate-400 rounded-lg transition-all"
-                               >
-                                  <Icon name="ArrowRight" className="w-4 h-4" />
-                               </button>
-                            </div>
-                         </td>
-                      </tr>
-                   ))}
-                </tbody>
-             </table>
-          </div>
-          {filteredInvoices.length === 0 && (
-             <div className="p-10 text-center text-slate-400">
-                <p className="text-sm font-bold italic">Không có hóa đơn nào trong danh sách lọc.</p>
-             </div>
-          )}
-       </div>
-    </div>
-  );
+            <div className="flex items-center space-x-4">
+               <div className="relative group">
+                  <Icon name="Search" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                     type="text"
+                     value={search}
+                     onChange={(e) => setSearch(e.target.value)}
+                     placeholder="Tìm kiếm..."
+                     className="pl-10 pr-4 py-3 bg-slate-50 rounded-2xl text-xs font-bold border-none focus:ring-2 focus:ring-indigo-100 transition-all w-48 focus:w-64"
+                  />
+               </div>
+               <input
+                  type="month"
+                  value={currentMonth}
+                  onChange={(e) => setCurrentMonth(e.target.value)}
+                  className="px-4 py-3 bg-slate-50 rounded-2xl text-xs font-bold border-none focus:ring-2 focus:ring-indigo-100"
+               />
+               <button
+                  onClick={() => handleAction('create-cycle')}
+                  className="px-6 py-3 bg-indigo-600 text-white rounded-2xl shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all text-[10px] font-black uppercase tracking-widest whitespace-nowrap flex items-center"
+               >
+                  <Icon name="Plus" className="w-4 h-4 mr-2" /> Tạo kỳ thu
+               </button>
+            </div>
+         </div>
+
+         {/* 3. List */}
+         <div className="space-y-4">
+            {filteredInvoices.map(inv => {
+               const roomCode = inv.room?.code || inv.roomName || 'Unknown';
+               const isOverdue = inv.overdue_days > 0;
+               const statusColor = inv.status === 'paid' ? 'bg-emerald-500' : inv.status === 'partial' ? 'bg-amber-500' : 'bg-slate-300';
+               const total = (inv.total_amount ?? inv.amount ?? 0);
+               const paid = (inv.paid_amount ?? inv.paidAmount ?? 0);
+               const balance = inv.balance_amount ?? (total - paid);
+
+               return (
+                  <div key={inv.id}
+                     onClick={() => handleViewInvoice(inv)}
+                     className="group relative bg-white rounded-[2rem] p-6 border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer"
+                  >
+                     <div className={`absolute left-0 top-6 bottom-6 w-1 rounded-r-full ${isOverdue ? 'bg-rose-500' : statusColor}`}></div>
+
+                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pl-4">
+                        <div className="flex-1">
+                           <div className="flex items-center space-x-3 mb-2">
+                              <span className="text-lg font-black text-slate-800">{roomCode}</span>
+                              <div className="h-4 w-px bg-slate-200"></div>
+                              <span className="text-sm font-bold text-slate-500">{inv.tenant?.name || inv.tenant?.full_name || inv.tenantName || 'Trống'}</span>
+                              {isOverdue && <span className="px-2 py-0.5 bg-rose-100 text-rose-600 rounded text-[10px] font-black uppercase tracking-wider">Quá hạn {inv.overdue_days} ngày</span>}
+                           </div>
+                           <div className="flex items-center space-x-4 text-xs text-slate-400 font-medium">
+                              <span>Kỳ: {new Date(inv.period_start).getDate()}/{new Date(inv.period_start).getMonth() + 1} - {new Date(inv.period_end).getDate()}/{new Date(inv.period_end).getMonth() + 1}</span>
+                              <span>•</span>
+                              <span>Hạn: {new Date(inv.due_date).toLocaleDateString('vi-VN')}</span>
+                           </div>
+                        </div>
+
+                        <div className="flex items-center gap-8">
+                           <div className="text-right">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Tổng tiền</p>
+                              <p className="text-base font-black text-slate-800">{total.toLocaleString()}đ</p>
+                           </div>
+                           <div className="text-right w-32">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Còn nợ</p>
+                              <p className={`text-lg font-black ${balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                 {balance.toLocaleString()}đ
+                              </p>
+                           </div>
+                        </div>
+
+                        <div className="w-full md:w-auto flex items-center gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                           {inv.status !== 'paid' && (
+                              <>
+                                 <button
+                                    onClick={(e) => { e.stopPropagation(); handleAction('record-payment', inv); }}
+                                    className="p-3 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white transition-colors"
+                                    title="Thu tiền"
+                                 >
+                                    <Icon name="DollarSign" className="w-5 h-5" />
+                                 </button>
+                                 <button
+                                    onClick={(e) => { e.stopPropagation(); handleAction('send-reminder', inv); }}
+                                    className="p-3 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-colors"
+                                    title="Gửi nhắc nhở"
+                                 >
+                                    <Icon name="Send" className="w-5 h-5" />
+                                 </button>
+                                 <button
+                                    onClick={(e) => { e.stopPropagation(); handleAction('utility-input', inv); }}
+                                    className="p-3 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition-colors"
+                                    title="Nhập điện nước"
+                                 >
+                                    <Icon name="Zap" className="w-5 h-5" />
+                                 </button>
+                              </>
+                           )}
+                           <button className="p-3 rounded-xl bg-slate-50 text-slate-400 hover:bg-slate-200 transition-colors">
+                              <Icon name="MoreHorizontal" className="w-5 h-5" />
+                           </button>
+                        </div>
+                     </div>
+                  </div>
+               )
+            })}
+
+            {filteredInvoices.length === 0 && !loading && (
+               <div className="text-center py-20 bg-white rounded-[2.5rem] border border-dashed border-slate-200">
+                  <p className="text-slate-400 text-sm font-bold">Chưa có hóa đơn nào trong tháng này.</p>
+               </div>
+            )}
+         </div>
+
+         <BillingActionModal
+            isOpen={isModalOpen}
+            type={modalType}
+            invoice={selectedInvoice}
+            month={currentMonth}
+            propertyId={propertyId}
+            onClose={() => setIsModalOpen(false)}
+            onSubmit={handleModalSubmit}
+         />
+
+         <InvoiceDetailDrawer
+            invoice={viewInvoice}
+            onClose={() => setViewInvoice(null)}
+            onAction={handleAction}
+         />
+      </div>
+   );
 };

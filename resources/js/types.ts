@@ -16,13 +16,20 @@ export interface MainModule {
 }
 
 export interface Room {
-  id: string;
-  name: string;
-  type: string;
-  status: 'empty' | 'occupied' | 'maintenance' | 'reserved';
-  price: number;
-  floor: number;
+  id: string | number;
+  property_id?: number;
+  code?: string;           // Backend uses 'code' instead of 'name'
+  name?: string;           // Keep for backward compatibility
+  block_name?: string;
+  type?: string;
+  status: 'vacant' | 'occupied' | 'maintenance' | 'reserved'; // Backend uses 'vacant' not 'empty'
+  price?: number;          // Keep for backward compatibility
+  price_month?: number;    // Backend field
+  electricity_price?: number;   // Config price
+  water_price?: number;         // Config price
+  floor?: number;
   area?: number;
+  note?: string;
   debt?: number;
   hasMaintenanceIssue?: boolean;
   emptyDays?: number;
@@ -32,6 +39,12 @@ export interface Room {
     water: number;
     date: string;
   };
+  // Backend relationships
+  property?: any;
+  contracts?: any[];
+  tickets?: any[];
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface TenantHistoryLog {
@@ -50,83 +63,139 @@ export interface TenantPayment {
 }
 
 export interface Tenant {
-  id: string;
-  name: string;
-  phone: string;
+  id: string | number;
+  // Backend fields
+  full_name?: string;
+  phone?: string;
+  id_number?: string;
+  note?: string;
+  // Frontend fields (for backward compatibility)
+  name?: string;
   email?: string;
-  roomId: string;
-  roomName: string;
+  roomId?: string;
+  roomName?: string;
   idCard?: string;
-  contractStart: string;
-  contractEnd: string;
-  deposit: number;
-  status: 'active' | 'expiring' | 'ended';
-  debt: number;
-  riskTags?: string[]; // 'late_payment', 'noisy', etc.
+  contractStart?: string;
+  contractEnd?: string;
+  deposit?: number;
+  status?: 'active' | 'expiring' | 'ended';
+  debt?: number;
+  riskTags?: string[];
   paymentHistory?: TenantPayment[];
   history?: TenantHistoryLog[];
-  contractCycle?: number; // months
+  contractCycle?: number;
+  // Backend relationships
+  contracts?: any[];
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface InvoiceItem {
-  name: string;
+  id?: number;
+  type: string; // rent, electric, water, etc.
+  description?: string;
   quantity?: number;
-  price: number;
-  total: number;
-  unit?: string;
-}
-
-export interface PaymentRecord {
-  date: string;
+  unit_price?: number;
   amount: number;
-  method: 'cash' | 'transfer';
-  note?: string;
 }
 
-export interface ReminderLog {
-  date: string;
-  method: 'zalo' | 'sms' | 'manual';
+export interface InvoicePayment {
+  id: number;
+  amount: number;
+  method: string;
+  note?: string;
+  paid_at: string;
+  created_by?: number;
+}
+
+export interface InvoiceReminder {
+  id: number;
+  channel: string;
   content: string;
+  sent_at: string;
 }
 
 export interface Invoice {
-  id: string;
-  roomName: string;
-  tenantName: string;
-  tenantPhone?: string;
-  amount: number; // Tổng phải thu
-  paidAmount: number; // Đã thu
-  status: 'paid' | 'pending' | 'overdue' | 'partial';
-  dueDate: string;
-  agingDays: number; // Số ngày quá hạn
-  items?: InvoiceItem[]; // Chi tiết: Tiền phòng, điện, nước...
-  payments?: PaymentRecord[];
-  reminders?: ReminderLog[];
-  month: string; // MM/YYYY
+  id: number | string;
+  room?: { id: number, code: string };
+  tenant?: { id: number, name: string, phone?: string };
+  contract?: any;
+
+  property_id?: number;
+  month?: string;
+
+  period_start: string;
+  period_end: string;
+  due_date: string;
+
+  status: 'unpaid' | 'partial' | 'paid' | 'void';
+
+  total_amount: number;
+  paid_amount: number;
+  balance_amount: number;
+
+  overdue_days: number;
+  last_reminder_at?: string | null;
+
+  items?: InvoiceItem[];
+  payments?: InvoicePayment[];
+  reminders?: InvoiceReminder[];
+
+  // Legacy fields for backward compatibility if any
+  roomName?: string;
+  tenantName?: string;
+  amount?: number;
+  paidAmount?: number;
+  agingDays?: number;
 }
 
-export interface TicketLog {
-  date: string;
-  action: string; // 'created', 'assigned', 'status_change', 'resolved'
-  user: string;
+export interface TicketEvent {
+  id: number;
+  user_id: number;
+  user?: { id: number, name: string };
+  event_type: string;
   note?: string;
+  created_at: string;
 }
 
 export interface MaintenanceTicket {
-  id: string;
-  roomId: string;
-  roomName: string;
-  issueType: 'electric' | 'water' | 'ac' | 'internet' | 'other';
-  description: string;
+  id: string | number;
+  property_id?: number;
+  room_id?: number;
+  room?: { id: number, code: string, name: string };
+  type: string; // 'electric', 'water', 'ac', 'internet', 'other'
   priority: 'low' | 'medium' | 'high';
-  status: 'open' | 'in_progress' | 'done' | 'cancelled';
-  createdAt: string;
-  slaDeadline: string; // ISO date string
-  assignee?: string; // Name of staff
-  images?: string[];
-  logs?: TicketLog[];
-  resolution?: string; // Ghi chú khi đóng ticket
-  cost?: number; // Chi phí sửa chữa
+  status: 'open' | 'in_progress' | 'done';
+  description: string;
+
+  created_by?: number;
+  creator?: { id: number, name: string };
+
+  assigned_to?: number;
+  assignee?: { id: number, name: string };
+
+  sla_due_at?: string;
+  closed_at?: string;
+  close_note?: string;
+  cost?: number;
+  created_at?: string;
+
+  events?: TicketEvent[];
+  is_overdue?: boolean;
+
+  // Transformed fields from Backend
+  room_name?: string;
+  assignee_name?: string;
+  assignee_id?: number | null;
+
+  // Legacy mappings for UI compatibility (gradually remove)
+  // These might be computed or mapped in FE
+  roomId?: string;
+  roomName?: string;
+  issueType?: string;
+  slaDeadline?: string;
+  logs?: any[];
+  resolution?: string;
 }
 
 // AI Specific Types

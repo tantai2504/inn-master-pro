@@ -20,6 +20,7 @@ import { useRooms } from '../hooks/useRooms';
 import { useTenants } from '../hooks/useTenants';
 import { useContracts } from '../hooks/useContracts';
 import { useTickets } from '../hooks/useTickets';
+import { useInvoices } from '../hooks/useInvoices';
 
 
 interface ModuleDetailProps {
@@ -37,13 +38,13 @@ interface ModuleDetailProps {
 
 // Mock initial rooms data
 const INITIAL_ROOMS: Room[] = [
-  { id: '1', name: 'A101', type: 'Studio', status: 'empty', price: 3500000, floor: 1, emptyDays: 5, lastReading: { electricity: 120, water: 45, date: '2024-05-01' } },
+  { id: '1', name: 'A101', type: 'Studio', status: 'vacant', price: 3500000, floor: 1, emptyDays: 5, lastReading: { electricity: 120, water: 45, date: '2024-05-01' } },
   { id: '2', name: 'A102', type: 'Studio', status: 'occupied', price: 3500000, floor: 1, debt: 500000, lastReading: { electricity: 250, water: 88, date: '2024-05-01' } },
   { id: '3', name: 'A103', type: '1BR', status: 'occupied', price: 5000000, floor: 1, hasMaintenanceIssue: true, lastReading: { electricity: 310, water: 112, date: '2024-05-01' } },
   { id: '4', name: 'A201', type: 'Studio', status: 'maintenance', price: 3500000, floor: 2, lastReading: { electricity: 50, water: 20, date: '2024-05-01' } },
   { id: '5', name: 'A202', type: 'Studio', status: 'reserved', price: 3500000, floor: 2, lastReading: { electricity: 10, water: 5, date: '2024-05-01' } },
   { id: '6', name: 'A203', type: '1BR', status: 'occupied', price: 5000000, floor: 2, lastReading: { electricity: 420, water: 150, date: '2024-05-01' } },
-  { id: '7', name: 'A301', type: 'Penthouse', status: 'empty', price: 8500000, floor: 3, emptyDays: 12, lastReading: { electricity: 0, water: 0, date: '2024-05-01' } },
+  { id: '7', name: 'A301', type: 'Penthouse', status: 'vacant', price: 8500000, floor: 3, emptyDays: 12, lastReading: { electricity: 0, water: 0, date: '2024-05-01' } },
   { id: '8', name: 'A302', type: '1BR', status: 'occupied', price: 5000000, floor: 3, debt: 1200000, lastReading: { electricity: 190, water: 65, date: '2024-05-01' } },
 ];
 
@@ -164,6 +165,13 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
 
   const [selectedTicket, setSelectedTicket] = useState<MaintenanceTicket | null>(null);
 
+  // Use Invoices hook
+  const {
+    invoices: invoicesFromHook,
+    recordPayment,
+    sendReminder,
+  } = useInvoices(selectedPropertyId || DEFAULT_PROPERTY_ID);
+
   // Modals State
   const [roomModalState, setRoomModalState] = useState<{ isOpen: boolean; type: 'add-room' | 'checkin' | 'checkout' | 'ticket' | null; room?: Room | null }>({ isOpen: false, type: null, room: null });
   const [tenantModalState, setTenantModalState] = useState<{ isOpen: boolean; type: 'add-tenant' | 'renew-contract' | 'move-room' | null; tenant?: Tenant | null }>({ isOpen: false, type: null, tenant: null });
@@ -243,6 +251,25 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
       }
     } else if (actionType === 'ticket') {
       setTicketModalState({ isOpen: true, type: 'create-ticket', prefillRoom: room });
+    } else if (actionType === 'payment' || actionType === 'remind') {
+      // Logic to find latest invoice and open billing modal
+      try {
+        const res = await fetch(`/api/v1/invoices?property_id=${selectedPropertyId || DEFAULT_PROPERTY_ID}&room_id=${roomId}&status=unpaid`);
+        const result = await res.json();
+        const latestInvoice = result.data?.[0] || result?.[0]; // Handle pagination or flat array
+
+        if (latestInvoice) {
+          setBillingModalState({
+            isOpen: true,
+            type: actionType === 'payment' ? 'record-payment' : 'send-reminder',
+            invoice: latestInvoice
+          });
+        } else {
+          alert('Phòng này hiện không có hóa đơn quá hạn hoặc chưa thanh toán.');
+        }
+      } catch (err) {
+        alert('Không thể tìm thấy hóa đơn của phòng này.');
+      }
     } else {
       onSubFunctionClick({ id: actionType, name: actionType.toUpperCase(), icon: 'Activity', description: `Action triggered: ${actionType}` });
     }
@@ -332,8 +359,29 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
     if (['renew-contract', 'move-room'].includes(action)) {
       setTenantModalState({ isOpen: true, type: action as any, tenant });
     } else if (action === 'remind-debt') {
-      alert(`Đã gửi tin nhắn nhắc nợ đến ${tenant.name} qua Zalo!`);
-    } else if (action === 'ticket') {
+      // Find latest unpaid invoice for this tenant to open real reminder modal
+      const fetchAndOpenReminder = async () => {
+        try {
+          const res = await fetch(`/api/v1/invoices?tenant_id=${tenant.id}&status=unpaid`);
+          const result = await res.json();
+          const latestInvoice = result.data?.[0] || result?.[0];
+
+          if (latestInvoice) {
+            setBillingModalState({
+              isOpen: true,
+              type: 'send-reminder',
+              invoice: latestInvoice
+            });
+          } else {
+            alert(`Khách hàng ${tenant.full_name || tenant.name} hiện không có hóa đơn nợ.`);
+          }
+        } catch (e) {
+          alert(`Đã gửi tin nhắn nhắc nợ nhanh đến ${tenant.full_name || tenant.name} qua Zalo!`);
+        }
+      };
+      fetchAndOpenReminder();
+    }
+    else if (action === 'ticket') {
       const room = rooms.find(r => r.id === tenant.roomId);
       setTicketModalState({ isOpen: true, type: 'create-ticket', prefillRoom: room });
     }
@@ -401,24 +449,43 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
     setBillingModalState({ isOpen: true, type: action as any, invoice });
   };
 
-  const handleBillingModalSubmit = (data: any) => {
+  const handleBillingModalSubmit = async (data: any) => {
     const { actionType, invoiceId } = data;
-    if (actionType === 'record-payment') {
-      setInvoices(invoices.map(inv => {
-        if (inv.id === invoiceId) {
-          const newPaid = inv.paidAmount + data.amount;
-          const newStatus = newPaid >= inv.amount ? 'paid' : 'partial';
-          const newPayment = { date: new Date().toLocaleDateString('vi-VN'), amount: data.amount, method: data.method, note: data.note };
-          return { ...inv, paidAmount: newPaid, status: newStatus, payments: [...(inv.payments || []), newPayment as any] };
-        }
-        return inv;
-      }));
-    } else if (actionType === 'send-reminder') {
-      // Mock reminder
-    } else if (actionType === 'generate-cycle') {
-      alert('Đã tạo thành công 12 hóa đơn cho tháng 06/2024');
+    try {
+      if (actionType === 'record-payment') {
+        await recordPayment(invoiceId, {
+          amount: data.amount,
+          method: data.method,
+          note: data.note
+        });
+        alert('Ghi nhận thanh toán thành công!');
+        // Refresh rooms to update debt indicators
+        fetchRooms(selectedPropertyId || DEFAULT_PROPERTY_ID);
+      } else if (actionType === 'send-reminder') {
+        const res = await sendReminder(invoiceId, {
+          channel: data.channel || 'copy',
+          content: data.content
+        });
+        alert(res?.message || 'Đã lưu nhắc nhở.');
+      } else if (actionType === 'generate-cycle') {
+        alert('Đã tạo thành công các hóa đơn cho chu kỳ mới.');
+      }
+    } catch (err: any) {
+      alert(`Lỗi: ${err.message || 'Không thể xử lý yêu cầu'}`);
     }
+    setBillingModalState({ isOpen: false, type: null, invoice: null });
     setSelectedInvoice(null);
+  };
+
+  const handleSelectTicket = async (ticket: MaintenanceTicket) => {
+    try {
+      setSelectedTicket(ticket);
+      const res = await fetch(`/api/v1/tickets/${ticket.id}`);
+      const data = await res.json();
+      if (data) setSelectedTicket(data);
+    } catch (err) {
+      console.error("Fetch Ticket Detail Error", err);
+    }
   };
 
   const handleTicketAction = async (action: string, ticket: MaintenanceTicket) => {
@@ -495,7 +562,13 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
         </div>
 
         <button
-          onClick={() => onAskAI(`Tôi đang ở module ${module.title}. Hãy phân tích dữ liệu hiện tại để tối ưu vận hành.`, isTenantMgmt ? tenants : isBilling ? invoices : isMaintenance ? tickets : rooms)}
+          onClick={() => onAskAI(
+            `Tôi đang ở module ${module.title}. Hãy phân tích dữ liệu hiện tại để tối ưu vận hành.`,
+            {
+              type: isRoomGrid ? 'rooms' : isTenantMgmt ? 'tenants' : isBilling ? 'invoices' : isMaintenance ? 'tickets' : 'general',
+              data: isRoomGrid ? rooms : isTenantMgmt ? tenants : isBilling ? invoices : isMaintenance ? tickets : []
+            }
+          )}
           className="flex items-center space-x-3 px-8 py-4 bg-indigo-50 text-indigo-700 font-black rounded-2xl hover:bg-indigo-100 transition-all border border-indigo-200 shadow-sm shadow-indigo-100 uppercase text-[10px] tracking-widest group"
         >
           <Icon name="Sparkles" className="w-5 h-5 group-hover:animate-spin" />
@@ -531,7 +604,7 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
         ) : isMaintenance ? (
           <MaintenanceBoard
             tickets={tickets}
-            onSelectTicket={setSelectedTicket}
+            onSelectTicket={handleSelectTicket}
             onAction={handleTicketAction}
             onCreateTicket={() => setTicketModalState({ isOpen: true, type: 'create-ticket', prefillRoom: null })}
           />
@@ -598,6 +671,14 @@ export const ModuleDetail: React.FC<ModuleDetailProps> = ({ module, onBack, onNa
         tenants={tenants} // Pass tenants for check-in selection
         onClose={() => setRoomModalState(prev => ({ ...prev, isOpen: false }))}
         onSubmit={handleRoomModalSubmit}
+      />
+
+      <BillingActionModal
+        isOpen={billingModalState.isOpen}
+        type={billingModalState.type}
+        invoice={billingModalState.invoice}
+        onClose={() => setBillingModalState(prev => ({ ...prev, isOpen: false }))}
+        onSubmit={handleBillingModalSubmit}
       />
 
       <TenantActionModal

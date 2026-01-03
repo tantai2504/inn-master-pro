@@ -43,7 +43,8 @@ class DashboardController extends Controller
         $overdueInvoices = Invoice::when($propertyId, function($q) use ($propertyId) {
                 return $q->whereHas('room', fn($rq) => $rq->where('property_id', $propertyId));
             })
-            ->where('status', 'overdue')
+            ->where('balance', '>', 0)
+            ->where('due_date', '<', now()->startOfDay())
             ->count();
 
         // AR Aging
@@ -112,7 +113,8 @@ class DashboardController extends Controller
             ->when($propertyId, function($q) use ($propertyId) {
                 return $q->whereHas('room', fn($rq) => $rq->where('property_id', $propertyId));
             })
-            ->where('status', 'overdue')
+            ->where('balance', '>', 0)
+            ->where('due_date', '<', now()->startOfDay())
             ->orderBy('due_date', 'asc')
             ->limit(3)
             ->get();

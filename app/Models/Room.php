@@ -30,11 +30,16 @@ class Room extends Model
         'has_open_ticket' => 'boolean',
     ];
 
-    protected $appends = ['lastReading'];
+    protected $appends = ['lastReading', 'debt'];
 
     public function getLastReadingAttribute()
     {
         return $this->last_meter_reading;
+    }
+
+    public function getDebtAttribute()
+    {
+        return (float) $this->invoices()->where('status', '!=', 'void')->where('balance', '>', 0)->sum('balance');
     }
 
     public function property()
@@ -50,5 +55,10 @@ class Room extends Model
     public function tickets()
     {
         return $this->hasMany(MaintenanceTicket::class);
+    }
+
+    public function invoices()
+    {
+        return $this->hasMany(Invoice::class);
     }
 }

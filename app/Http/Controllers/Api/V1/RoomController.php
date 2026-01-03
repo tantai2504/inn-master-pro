@@ -65,13 +65,23 @@ class RoomController extends Controller
             'electricity_price' => 'nullable|numeric|min:0',
             'water_price' => 'nullable|numeric|min:0',
             'type' => 'nullable|string|max:50',
-            'note' => 'nullable|string'
+            'note' => 'nullable|string',
+            'current_electricity' => 'nullable|numeric|min:0',
+            'current_water' => 'nullable|numeric|min:0',
         ]);
 
         // unique code per property
         $exists = Room::where('property_id', $data['property_id'])->where('code', $data['code'])->exists();
         if ($exists) {
             return response()->json(['message' => 'Room code already exists for this property'], 422);
+        }
+
+        if (isset($data['current_electricity']) || isset($data['current_water'])) {
+            $data['last_meter_reading'] = [
+                'electricity' => $data['current_electricity'] ?? 0,
+                'water' => $data['current_water'] ?? 0,
+                'date' => now()->toIso8601String()
+            ];
         }
 
         $room = Room::create($data);
@@ -98,7 +108,9 @@ class RoomController extends Controller
             'electricity_price' => 'nullable|numeric|min:0',
             'water_price' => 'nullable|numeric|min:0',
             'type' => 'nullable|string|max:50',
-            'note' => 'nullable|string'
+            'note' => 'nullable|string',
+            'current_electricity' => 'nullable|numeric|min:0',
+            'current_water' => 'nullable|numeric|min:0',
         ]);
 
         if (isset($data['code']) && $data['code'] !== $room->code) {
@@ -106,6 +118,14 @@ class RoomController extends Controller
             if ($exists) {
                 return response()->json(['message' => 'Room code already exists for this property'], 422);
             }
+        }
+
+        if (isset($data['current_electricity']) || isset($data['current_water'])) {
+            $data['last_meter_reading'] = [
+                'electricity' => $data['current_electricity'] ?? ($room->last_meter_reading['electricity'] ?? 0),
+                'water' => $data['current_water'] ?? ($room->last_meter_reading['water'] ?? 0),
+                'date' => now()->toIso8601String()
+            ];
         }
 
         $room->update($data);

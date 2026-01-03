@@ -114,7 +114,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId
               ))}
             </div>
           </div>
-          <button onClick={() => onModuleSelect('ai-strategy')} className="mt-auto w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl transition-all uppercase text-[10px] tracking-widest shadow-xl shadow-blue-600/20">
+          <button onClick={() => onModuleSelect('ceo-command')} className="mt-auto w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl transition-all uppercase text-[10px] tracking-widest shadow-xl shadow-blue-600/20">
             Audit toàn hệ thống
           </button>
         </div>
@@ -123,28 +123,82 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId
       {/* SECTION 2: 6 STRATEGIC KPI CARDS */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-6">
         {[
-          { id: 'room-grid', label: 'Lấp đầy', value: '96.2%', trend: '+2%', sub: '2 phòng trống', icon: 'Home', color: 'bg-blue-600' },
-          { id: 'billing-ar', label: 'Thu tiền', value: '120/150M', trend: '80%', sub: 'Dự kiến tháng', icon: 'Receipt', color: 'bg-emerald-600' },
-          { id: 'billing-ar', label: 'Quá hạn', value: '18 khoản', trend: '↑ 5.4%', sub: 'Cần nhắc nợ', icon: 'AlertTriangle', color: 'bg-amber-600' },
-          { id: 'billing-ar', label: 'Công nợ (AR)', value: '45M', sub: 'Aging: 0-7 / 8-30 / >30', icon: 'Briefcase', color: 'bg-indigo-600', isAR: true },
-          { id: 'maintenance-sl', label: 'Bảo trì', value: '7 Open', sub: '2 quá hạn xử lý', icon: 'Wrench', color: 'bg-rose-600' },
-          { id: 'ai-strategy', label: 'AI Risk', value: '3 Alerts', sub: 'Rủi ro vận hành', icon: 'Sparkles', color: 'bg-slate-900' },
+          {
+            id: 'room-grid',
+            label: 'Lấp đầy',
+            value: kpis ? `${kpis.occupancy.rate}%` : '--',
+            trend: kpis ? `${kpis.occupancy.occupied}/${kpis.occupancy.total}` : '',
+            sub: kpis ? `Còn ${kpis.occupancy.vacant} phòng trống` : 'Loading...',
+            icon: 'Home',
+            color: 'bg-blue-600'
+          },
+          {
+            id: 'billing-ar',
+            label: 'Thực thu',
+            value: kpis ? `${kpis.revenue.formatted.collected}` : '--',
+            trend: kpis ? `${kpis.revenue.rate}%` : '',
+            sub: kpis ? `Trên ${kpis.revenue.formatted.expected} dự thu` : 'Kỳ này',
+            icon: 'Receipt',
+            color: 'bg-emerald-600'
+          },
+          {
+            id: 'billing-ar',
+            label: 'Quá hạn',
+            value: kpis ? `${kpis.overdue.count} HĐ` : '--',
+            trend: kpis?.overdue.trend || '',
+            sub: 'Cần nhắc nợ ngay',
+            icon: 'AlertTriangle',
+            color: 'bg-amber-600'
+          },
+          {
+            id: 'billing-ar',
+            label: 'Tổng nợ (AR)',
+            value: kpis ? kpis.ar.formatted : '--',
+            sub: 'Chưa thu lũy kế',
+            icon: 'Briefcase',
+            color: 'bg-indigo-600',
+            isAR: true
+          },
+          {
+            id: 'maintenance-sl',
+            label: 'Bảo trì',
+            value: kpis ? `${kpis.maintenance.open} Yêu cầu` : '--',
+            sub: kpis ? `${kpis.maintenance.overdue} sự cố quá hạn` : '',
+            icon: 'Wrench',
+            color: 'bg-rose-600'
+          },
+          {
+            id: 'ceo-command',
+            label: 'AI Strategy',
+            value: 'Optimizing',
+            sub: 'Phân tích định kỳ',
+            icon: 'Sparkles',
+            color: 'bg-slate-900'
+          },
         ].map((stat) => (
           <div
             key={stat.label}
             onClick={() => onModuleSelect(stat.id)}
             className="bg-white p-6 rounded-4xl border border-slate-100 shadow-sm hover:shadow-xl transition-all cursor-pointer active:scale-95 group"
           >
-            <div className={`${stat.color} w-10 h-10 rounded-xl flex items-center justify-center text-white mb-4 shadow-lg group-hover:scale-110 transition-transform`}>
-              <Icon name={stat.icon} className="w-5 h-5" />
+            <div className="flex justify-between items-start mb-4">
+              <div className={`${stat.color} w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform`}>
+                <Icon name={stat.icon} className="w-5 h-5" />
+              </div>
+              {stat.trend && (
+                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${stat.trend.includes('↑') || stat.id === 'room-grid' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-500'
+                  }`}>
+                  {stat.trend}
+                </span>
+              )}
             </div>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{stat.label}</p>
             <h3 className="text-xl font-black text-slate-900 tracking-tighter">{stat.value}</h3>
             {stat.isAR ? (
               <div className="flex space-x-1 mt-2">
-                <div className="h-1 flex-1 bg-emerald-400 rounded-full" title="0-7 ngày"></div>
-                <div className="h-1 flex-1 bg-amber-400 rounded-full" title="8-30 ngày"></div>
-                <div className="h-1 flex-1 bg-rose-400 rounded-full" title=">30 ngày"></div>
+                <div className="h-1 flex-1 bg-emerald-400 rounded-full" title="An toàn"></div>
+                <div className="h-1 flex-1 bg-amber-400 rounded-full" title="Rủi ro thấp"></div>
+                <div className="h-1 flex-1 bg-rose-400 rounded-full" title="Nguy cơ cao"></div>
               </div>
             ) : (
               <p className="text-[10px] font-bold text-slate-400 mt-1">{stat.sub}</p>
@@ -194,7 +248,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId
         {/* Quick Action Sidebar Dashboard */}
         <div className="space-y-4 flex flex-col justify-center">
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] mb-2 px-4">Thao tác nhanh</p>
-          <button className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
+          <button onClick={() => onModuleSelect('billing-ar')} className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
               <Icon name="PlusCircle" className="w-6 h-6" />
             </div>
@@ -203,7 +257,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId
               <p className="text-[10px] font-bold text-slate-400 uppercase">Tháng mới</p>
             </div>
           </button>
-          <button className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
+          <button onClick={() => onModuleSelect('billing-ar')} className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-colors">
               <Icon name="CheckCircle" className="w-6 h-6" />
             </div>
@@ -212,7 +266,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onModuleSelect, propertyId
               <p className="text-[10px] font-bold text-slate-400 uppercase">Khớp lệnh CK</p>
             </div>
           </button>
-          <button className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
+          <button onClick={() => onModuleSelect('room-grid')} className="w-full p-6 bg-white border border-slate-100 rounded-3xl flex items-center space-x-4 hover:shadow-xl hover:-translate-y-1 transition-all group shadow-sm">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors">
               <Icon name="UserPlus" className="w-6 h-6" />
             </div>

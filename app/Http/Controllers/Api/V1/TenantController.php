@@ -33,7 +33,9 @@ class TenantController extends Controller
 
     public function show(Tenant $tenant)
     {
-        $tenant->load(['contracts.room.property']);
+        $tenant->load(['contracts.room.property', 'invoices' => function($q) {
+            $q->orderBy('month', 'desc');
+        }, 'invoices.payments']);
         return response()->json($tenant);
     }
 

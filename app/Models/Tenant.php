@@ -16,8 +16,20 @@ class Tenant extends Model
         'note',
     ];
 
+    protected $appends = ['debt'];
+
     public function contracts()
     {
         return $this->hasMany(Contract::class);
+    }
+
+    public function invoices()
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    public function getDebtAttribute()
+    {
+        return (float) $this->invoices()->where('status', '!=', 'void')->where('balance', '>', 0)->sum('balance');
     }
 }

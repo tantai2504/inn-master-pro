@@ -31,7 +31,9 @@ export interface Room {
   area?: number;
   note?: string;
   debt?: number;
-  hasMaintenanceIssue?: boolean;
+  has_open_ticket?: boolean;
+  open_ticket_count?: number;
+  hasMaintenanceIssue?: boolean; // Keep for UI logic mapping
   emptyDays?: number;
   occupiedSince?: string;
   lastReading?: {
@@ -86,6 +88,7 @@ export interface Tenant {
   contractCycle?: number;
   // Backend relationships
   contracts?: any[];
+  invoices?: Invoice[];
   created_at?: string;
   updated_at?: string;
 }

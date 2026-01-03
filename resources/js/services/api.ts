@@ -355,4 +355,12 @@ export const dashboardApi = {
         api.get('/dashboard/revenue-trend', { params: { property_id: propertyId, days } }),
 };
 
+// ============================================
+// SYSTEM SETTINGS APIs
+// ============================================
+export const systemApi = {
+    getSettings: () => api.get('/settings'),
+    updateSettings: (settings: any) => api.post('/settings', { settings }),
+};
+
 export default api;

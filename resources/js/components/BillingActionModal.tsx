@@ -150,10 +150,13 @@ export const BillingActionModal: React.FC<BillingActionModalProps> = ({ isOpen, 
         );
 
       case 'send-reminder':
+        const phone = invoice?.tenant?.phone || (invoice as any)?.phone;
         return (
           <>
             <div className="p-4 bg-blue-50 rounded-2xl mb-6 flex items-center space-x-3">
-              <Icon name="Send" className="w-6 h-6 text-blue-600" />
+              <div className="p-3 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-200">
+                <Icon name="Send" className="w-6 h-6" />
+              </div>
               <div>
                 <p className="text-[10px] font-black uppercase text-blue-500 tracking-widest">Gửi nhắc thanh toán</p>
                 <p className="text-lg font-black text-blue-900">{invoice?.room?.code || invoice?.roomName || ''}</p>
@@ -162,8 +165,8 @@ export const BillingActionModal: React.FC<BillingActionModalProps> = ({ isOpen, 
 
             <div className="space-y-4">
               <div className="flex space-x-2 mb-2">
-                <button onClick={() => updateReminderContent('gentle')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest ${reminderTemplate === 'gentle' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>Lịch sự</button>
-                <button onClick={() => updateReminderContent('firm')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest ${reminderTemplate === 'firm' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-500'}`}>Nghiêm khắc</button>
+                <button onClick={() => updateReminderContent('gentle')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${reminderTemplate === 'gentle' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-500'}`}>Lịch sự</button>
+                <button onClick={() => updateReminderContent('firm')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${reminderTemplate === 'firm' ? 'bg-rose-600 text-white shadow-md' : 'bg-slate-100 text-slate-500'}`}>Nghiêm khắc</button>
               </div>
 
               <div className="space-y-2">
@@ -176,14 +179,93 @@ export const BillingActionModal: React.FC<BillingActionModalProps> = ({ isOpen, 
                 />
               </div>
 
-              <div className="flex items-center space-x-2 p-3 bg-slate-50 rounded-xl cursor-pointer hover:bg-slate-100 transition-colors" onClick={() => navigator.clipboard.writeText(formData.content)}>
-                <Icon name="Copy" className="w-4 h-4 text-slate-400" />
-                <span className="text-xs font-bold text-slate-600">Sao chép nội dung</span>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(formData.content);
+                    alert("Đã sao chép nội dung!");
+                  }}
+                  className="flex items-center justify-center space-x-2 p-3 bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 transition-colors text-xs font-bold"
+                >
+                  <Icon name="Copy" className="w-4 h-4" />
+                  <span>Sao chép</span>
+                </button>
+                <button
+                  onClick={() => onSubmit({ ...formData, actionType: 'send-reminder', channel: 'zalo', invoiceId: invoice?.id })}
+                  disabled={!phone}
+                  className={`flex items-center justify-center space-x-2 p-3 rounded-xl transition-all text-xs font-bold text-white shadow-lg ${phone ? 'bg-blue-500 shadow-blue-100 hover:bg-blue-600' : 'bg-slate-200 cursor-not-allowed text-slate-400 shadow-none'}`}
+                  title={phone ? `Gửi trực tiếp đến ${phone}` : 'Khách không có số điện thoại'}
+                >
+                  <Icon name="Send" className="w-4 h-4" />
+                  <span>Gửi Zalo</span>
+                </button>
               </div>
             </div>
 
-            <button onClick={handleSubmit} className="w-full py-4 mt-6 bg-slate-900 text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-slate-800 transition-all">
-              Lưu Nhật ký Nhắc nợ
+            <div className="mt-8 pt-6 border-t border-slate-100">
+              <button
+                onClick={handleSubmit}
+                className="w-full py-4 bg-slate-900 text-white font-black rounded-2xl uppercase text-[10px] tracking-[0.2em] hover:bg-slate-800 transition-all shadow-xl shadow-slate-200"
+              >
+                Lưu vào nhật ký (Không gửi)
+              </button>
+            </div>
+          </>
+        );
+
+      case 'utility-input':
+        return (
+          <>
+            <div className="p-4 bg-amber-50 rounded-2xl mb-6 flex items-center space-x-3 text-amber-900">
+              <div className="p-3 bg-amber-500 text-white rounded-2xl shadow-lg shadow-amber-200">
+                <Icon name="Zap" className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase text-amber-500 tracking-widest">Cập nhật điện nước</p>
+                <p className="text-lg font-black">{invoice?.room?.code || invoice?.roomName || ''}</p>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-4 p-4 bg-orange-50/50 rounded-2xl border border-orange-100">
+                  <div className="flex items-center space-x-2">
+                    <Icon name="Zap" className="w-4 h-4 text-orange-500" />
+                    <span className="text-[10px] font-black uppercase text-orange-600">ĐIỆN (kWh)</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[9px] font-bold text-orange-400 uppercase">Chỉ số cũ</label>
+                      <input type="number" value={formData.oldElec} readOnly className="w-full p-2 bg-white border border-orange-100 rounded-lg text-sm font-bold text-slate-400" />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-orange-600 uppercase">Chỉ số mới</label>
+                      <input type="number" value={formData.newElec} autoFocus onChange={(e) => handleChange('newElec', e.target.value)} className="w-full p-3 bg-white border-2 border-orange-200 rounded-xl text-lg font-black text-orange-600 focus:ring-0 focus:border-orange-500" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 p-4 bg-blue-50/50 rounded-2xl border border-blue-100">
+                  <div className="flex items-center space-x-2">
+                    <Icon name="Droplet" className="w-4 h-4 text-blue-500" />
+                    <span className="text-[10px] font-black uppercase text-blue-600">NƯỚC (m3)</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[9px] font-bold text-blue-400 uppercase">Chỉ số cũ</label>
+                      <input type="number" value={formData.oldWater} readOnly className="w-full p-2 bg-white border border-blue-100 rounded-lg text-sm font-bold text-slate-400" />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-blue-600 uppercase">Chỉ số mới</label>
+                      <input type="number" value={formData.newWater} onChange={(e) => handleChange('newWater', e.target.value)} className="w-full p-3 bg-white border-2 border-blue-200 rounded-xl text-lg font-black text-blue-600 focus:ring-0 focus:border-blue-500" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button onClick={handleSubmit} className="w-full py-4 mt-8 bg-amber-600 text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-amber-700 transition-all shadow-xl shadow-amber-200">
+              Lưu & Chốt tiền điện nước
             </button>
           </>
         );

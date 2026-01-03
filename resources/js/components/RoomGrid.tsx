@@ -85,8 +85,8 @@ export const RoomGrid: React.FC<RoomGridProps> = ({ rooms, onRoomClick, onQuickA
                   {room.status === 'vacant' ? 'Trống' : room.status === 'occupied' ? 'Đang ở' : room.status === 'maintenance' ? 'Bảo trì' : 'Đã cọc'}
                 </span>
                 <div className="flex space-x-1">
-                  {room.debt && room.debt > 0 && <Icon name="AlertTriangle" className="w-4 h-4 text-rose-500" />}
-                  {room.hasMaintenanceIssue && <Icon name="Wrench" className="w-4 h-4 text-amber-500" />}
+                  {(room.debt && room.debt > 0) && <Icon name="AlertTriangle" className="w-4 h-4 text-rose-500" />}
+                  {(room.hasMaintenanceIssue || room.has_open_ticket) && <Icon name="Wrench" className="w-4 h-4 text-amber-500" />}
                 </div>
               </div>
 

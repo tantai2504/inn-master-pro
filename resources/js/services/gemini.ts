@@ -4,7 +4,7 @@ import { AISmartResponse } from "../types";
 
 export class GeminiService {
     private ai: GoogleGenAI;
-    private readonly MODEL_NAME = 'gemini-3-flash-preview';
+    private readonly MODEL_NAME = 'gemini-2.0-flash-exp';
 
     constructor() {
         this.ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
@@ -16,11 +16,13 @@ export class GeminiService {
 NHIỆM VỤ: PHÂN TÍCH SÂU và ĐƯA RA HÀNH ĐỘNG CỤ THỂ
 
 QUY TẮC BẮT BUỘC:
-1. Summary: 1 câu tóm tắt vấn đề (max 100 ký tự)
-2. Details: BẮT BUỘC 3 điểm phân tích CỤ THỂ với SỐ LIỆU
-3. Actions: BẮT BUỘC 2-3 nút hành động CỤ THỂ
-4. Message: Câu mở đầu ngắn (max 50 ký tự)
-5. Emoji: Chỉ 1-2 emoji, KHÔNG lặp
+1. TRẢ LỜI BẰNG TIẾNG VIỆT.
+2. Summary: 1 câu tóm tắt vấn đề (max 100 ký tự). KHÔNG được lặp lại từ ngữ vô nghĩa.
+3. Details: BẮT BUỘC 3 điểm phân tích CỤ THỂ với SỐ LIỆU thực tế từ CONTEXT.
+4. Actions: BẮT BUỘC 2-3 nút hành động CỤ THỂ.
+5. Message: Câu mở đầu ngắn gọn, thân thiện (max 50 ký tự).
+6. KHÔNG sinh ra các dãy số hoặc ký tự lặp lại (ví dụ: 010203...).
+7. LUÔN LUÔN trả về JSON hợp lệ theo schema.
 
 CASUAL MODE (chat thường):
 - Dùng khi: Chào hỏi, cảm ơn

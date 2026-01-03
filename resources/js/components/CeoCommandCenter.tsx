@@ -22,13 +22,13 @@ export const CeoCommandCenter: React.FC<CeoCommandCenterProps> = ({ selectedProp
         fetchAiBrief();
     }, [selectedPropertyId, range]);
 
-    const fetchAiBrief = async () => {
+    const fetchAiBrief = async (mode: 'quick' | 'deep' = 'quick') => {
         setBriefLoading(true);
         try {
             const res = await aiApi.getCeoBrief({
                 property_id: selectedPropertyId,
                 range,
-                mode: 'quick'
+                mode: mode
             });
             setAiBrief(res.data);
         } catch (error) {
@@ -105,7 +105,17 @@ export const CeoCommandCenter: React.FC<CeoCommandCenterProps> = ({ selectedProp
                             </div>
                             <div>
                                 <h2 className="text-xl font-black uppercase tracking-tight">AI Briefing</h2>
-                                <p className="text-xs font-bold text-indigo-300 uppercase tracking-widest">Phân tích rủi ro & cơ hội</p>
+                                <div className="flex items-center gap-2 mt-1">
+                                    <p className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest">Phân tích rủi ro & cơ hội</p>
+                                    <span className="w-1 h-1 bg-indigo-500 rounded-full"></span>
+                                    <button
+                                        onClick={() => fetchAiBrief()}
+                                        disabled={briefLoading}
+                                        className="text-[10px] font-black text-white hover:text-indigo-300 uppercase tracking-widest underline decoration-indigo-500/50 underline-offset-4 disabled:opacity-50"
+                                    >
+                                        {briefLoading ? 'Đang phân tích...' : 'Chạy lại phân tích'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -124,16 +134,34 @@ export const CeoCommandCenter: React.FC<CeoCommandCenterProps> = ({ selectedProp
                     {/* Right: AI Insights */}
                     <div className="lg:col-span-2 flex flex-col justify-between">
                         {briefLoading ? (
-                            <div className="space-y-4 animate-pulse">
-                                <div className="h-4 bg-white/10 rounded w-3/4"></div>
-                                <div className="h-4 bg-white/10 rounded w-1/2"></div>
+                            <div className="space-y-6 animate-pulse py-4">
+                                <div className="space-y-3">
+                                    <div className="h-2 bg-white/10 rounded-full w-3/4"></div>
+                                    <div className="h-2 bg-white/10 rounded-full w-1/2"></div>
+                                </div>
+                                <div className="flex gap-4">
+                                    <div className="h-20 bg-white/5 rounded-2xl flex-1"></div>
+                                    <div className="h-20 bg-white/5 rounded-2xl flex-1"></div>
+                                </div>
+                                <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest animate-bounce">Gemini 2.0 is auditing system data...</p>
                             </div>
                         ) : aiBrief && aiBrief.insights ? (
-                            <div className="space-y-4">
-                                <p className="text-sm font-medium text-slate-300 leading-relaxed italic border-l-4 border-indigo-500 pl-4">
-                                    "{aiBrief.summary || "Hệ thống hoạt động ổn định. Chưa phát hiện rủi ro nghiêm trọng."}"
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+                            <div className="space-y-6">
+                                <div className="space-y-4">
+                                    <p className="text-sm font-medium text-slate-300 leading-relaxed italic border-l-4 border-indigo-500 pl-4 py-1">
+                                        "{aiBrief.summary || "Hệ thống hoạt động ổn định. Chưa phát hiện rủi ro nghiêm trọng."}"
+                                    </p>
+                                    <ul className="space-y-2 pl-5">
+                                        {(aiBrief.insights || []).slice(0, 3).map((insight: string, i: number) => (
+                                            <li key={i} className="text-xs text-slate-400 flex items-center gap-2">
+                                                <span className="w-1 h-1 bg-slate-600 rounded-full"></span>
+                                                {insight}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {(aiBrief.priority_actions || []).slice(0, 2).map((action: any, idx: number) => (
                                         <div
                                             key={idx}
@@ -153,9 +181,27 @@ export const CeoCommandCenter: React.FC<CeoCommandCenterProps> = ({ selectedProp
                                         </div>
                                     ))}
                                 </div>
+
+                                <div className="pt-2">
+                                    <button
+                                        onClick={() => fetchAiBrief('deep')}
+                                        className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 rounded-xl text-[10px] font-black uppercase tracking-widest text-indigo-400 transition-all hover:scale-105"
+                                    >
+                                        <Icon name="Zap" className="w-3 h-3" />
+                                        Deep Strategic Audit
+                                    </button>
+                                </div>
                             </div>
                         ) : (
-                            <p className="text-slate-400 italic">Chưa có dữ liệu phân tích AI...</p>
+                            <div className="py-10 text-center">
+                                <p className="text-slate-400 italic mb-4">Chưa có dữ liệu phân tích AI...</p>
+                                <button
+                                    onClick={() => fetchAiBrief()}
+                                    className="px-6 py-3 bg-indigo-600 rounded-2xl font-black text-xs uppercase tracking-widest"
+                                >
+                                    Khởi chạy phân tích
+                                </button>
+                            </div>
                         )}
                     </div>
                 </div>

@@ -17,6 +17,7 @@ interface RoomActionModalProps {
 export const RoomActionModal: React.FC<RoomActionModalProps> = ({ isOpen, type, room, tenants, onClose, onSubmit }) => {
   const [formData, setFormData] = useState<any>({});
   const [checkInMode, setCheckInMode] = useState<'new' | 'existing'>('new');
+  const [zaloLoading, setZaloLoading] = useState(false);
 
   React.useEffect(() => {
     if (isOpen && type === 'edit-room' && room) {
@@ -29,6 +30,8 @@ export const RoomActionModal: React.FC<RoomActionModalProps> = ({ isOpen, type, 
         note: room.note,
         electricity_price: room.electricity_price,
         water_price: room.water_price,
+        current_electricity: room.lastReading?.electricity || 0,
+        current_water: room.lastReading?.water || 0,
       });
     } else if (isOpen && type === 'add-room') {
       setFormData({
@@ -146,27 +149,62 @@ export const RoomActionModal: React.FC<RoomActionModalProps> = ({ isOpen, type, 
 
             <div className="space-y-4 mb-4 bg-slate-50 p-4 rounded-2xl">
               <div>
-                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 block">Cấu hình Đơn giá Dịch vụ</label>
+                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 block">Cấu hình Chỉ số & Đơn giá</label>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-400">Giá Điện (VNĐ/kWh)</label>
-                    <input
-                      type="text"
-                      className="w-full p-3 bg-white rounded-lg font-bold text-slate-800 border-none focus:ring-2 focus:ring-blue-500"
-                      placeholder="3.500"
-                      value={formatNumber(formData.electricity_price)}
-                      onChange={(e) => handleNumberChange('electricity_price', e.target.value)}
-                    />
+                  {/* Electricity */}
+                  <div className="space-y-3 p-3 bg-white rounded-xl border border-slate-100">
+                    <div className="flex items-center space-x-2">
+                      <div className="p-1 bg-amber-100 text-amber-600 rounded"><Icon name="Zap" className="w-3 h-3" /></div>
+                      <span className="text-[9px] font-black uppercase text-slate-500">Điện (kWh)</span>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex flex-col">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase">Chỉ số đầu</span>
+                        <input
+                          type="number"
+                          className="w-full p-2 bg-slate-50 rounded-lg font-bold text-slate-800 border-none text-sm"
+                          value={formData.current_electricity || 0}
+                          onChange={(e) => handleChange('current_electricity', parseFloat(e.target.value))}
+                        />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase">Đơn giá</span>
+                        <input
+                          type="text"
+                          className="w-full p-2 bg-slate-50 rounded-lg font-bold text-slate-800 border-none text-sm"
+                          value={formatNumber(formData.electricity_price)}
+                          onChange={(e) => handleNumberChange('electricity_price', e.target.value)}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-400">Giá Nước (VNĐ/m³)</label>
-                    <input
-                      type="text"
-                      className="w-full p-3 bg-white rounded-lg font-bold text-slate-800 border-none focus:ring-2 focus:ring-blue-500"
-                      placeholder="15.000"
-                      value={formatNumber(formData.water_price)}
-                      onChange={(e) => handleNumberChange('water_price', e.target.value)}
-                    />
+
+                  {/* Water */}
+                  <div className="space-y-3 p-3 bg-white rounded-xl border border-slate-100">
+                    <div className="flex items-center space-x-2">
+                      <div className="p-1 bg-blue-100 text-blue-600 rounded"><Icon name="Droplet" className="w-3 h-3" /></div>
+                      <span className="text-[9px] font-black uppercase text-slate-500">Nước (m³)</span>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex flex-col">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase">Chỉ số đầu</span>
+                        <input
+                          type="number"
+                          className="w-full p-2 bg-slate-50 rounded-lg font-bold text-slate-800 border-none text-sm"
+                          value={formData.current_water || 0}
+                          onChange={(e) => handleChange('current_water', parseFloat(e.target.value))}
+                        />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase">Đơn giá</span>
+                        <input
+                          type="text"
+                          className="w-full p-2 bg-slate-50 rounded-lg font-bold text-slate-800 border-none text-sm"
+                          value={formatNumber(formData.water_price)}
+                          onChange={(e) => handleNumberChange('water_price', e.target.value)}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -230,13 +268,54 @@ export const RoomActionModal: React.FC<RoomActionModalProps> = ({ isOpen, type, 
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Số điện thoại <span className="text-rose-500">*</span></label>
-                      <input
-                        type="tel"
-                        className="w-full p-4 bg-slate-50 rounded-xl font-bold text-slate-800 border-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="09xx..."
-                        onChange={(e) => handleChange('phone', e.target.value)}
-                      />
+                      <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest flex justify-between">
+                        Số điện thoại <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="tel"
+                          className="w-full p-4 bg-slate-50 rounded-xl font-bold text-slate-800 border-none focus:ring-2 focus:ring-blue-500 pr-12"
+                          placeholder="09xx..."
+                          value={formData.phone || ''}
+                          onChange={(e) => handleChange('phone', e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!formData.phone) return alert("Nhập số điện thoại trước!");
+                            setZaloLoading(true);
+                            try {
+                              const res = await fetch('/api/v1/zalo/profile', {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+                                },
+                                body: JSON.stringify({ phone: formData.phone })
+                              });
+                              const result = await res.json();
+                              if (result.data?.data?.zalo_name) {
+                                handleChange('tenantName', result.data.data.zalo_name);
+                                alert(`Tìm thấy Zalo: ${result.data.data.zalo_name}`);
+                              } else {
+                                alert("Không tìm thấy thông tin Zalo cho số này.");
+                              }
+                            } catch (e) {
+                              alert("Lỗi khi kết nối API Zalo.");
+                            } finally {
+                              setZaloLoading(false);
+                            }
+                          }}
+                          className={`absolute right-2 top-2 p-2 rounded-lg transition-all ${zaloLoading ? 'bg-slate-100' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'}`}
+                          title="Lấy thông tin từ Zalo"
+                        >
+                          {zaloLoading ? (
+                            <Icon name="RefreshCw" className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Icon name="Search" className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Tiền cọc</label>

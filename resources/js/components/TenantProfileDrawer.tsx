@@ -212,26 +212,33 @@ export const TenantProfileDrawer: React.FC<TenantProfileDrawerProps> = ({ tenant
                         <button className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Xem tất cả</button>
                      </div>
                      <div className="space-y-3">
-                        {tenant.paymentHistory?.map((pay, idx) => (
-                           <div key={idx} className="flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl hover:border-blue-200 transition-colors">
-                              <div className="flex items-center space-x-4">
-                                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${pay.status === 'paid' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                                    <Icon name={pay.status === 'paid' ? 'CheckCircle' : 'AlertTriangle'} className="w-5 h-5" />
+                        {tenant.invoices?.map((inv, idx) => {
+                           const total = inv.total_amount || 0;
+                           const paid = inv.paid_amount || 0;
+                           const balance = total - paid;
+                           const status = inv.status;
+
+                           return (
+                              <div key={inv.id || idx} className="flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl hover:border-blue-200 transition-colors">
+                                 <div className="flex items-center space-x-4">
+                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${status === 'paid' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                                       <Icon name={status === 'paid' ? 'CheckCircle' : 'AlertTriangle'} className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                       <p className="text-sm font-black text-slate-800">Tháng {inv.month ? new Date(inv.month).getMonth() + 1 + '/' + new Date(inv.month).getFullYear() : '---'}</p>
+                                       <p className="text-[10px] font-bold text-slate-400 uppercase">{status === 'paid' ? 'Đã thanh toán' : `Còn nợ: ${balance.toLocaleString()}đ`}</p>
+                                    </div>
                                  </div>
-                                 <div>
-                                    <p className="text-sm font-black text-slate-800">{pay.month}</p>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase">{pay.date || 'Chưa thanh toán'}</p>
+                                 <div className="text-right">
+                                    <p className="text-sm font-black text-slate-900">{total.toLocaleString()}đ</p>
+                                    {status !== 'paid' && (
+                                       <button onClick={() => onAction('remind-debt', tenant)} className="text-[9px] font-black text-rose-600 uppercase tracking-widest underline decoration-dotted mt-1">Nhắc nợ</button>
+                                    )}
                                  </div>
                               </div>
-                              <div className="text-right">
-                                 <p className="text-sm font-black text-slate-900">{pay.amount.toLocaleString()}đ</p>
-                                 {pay.status === 'overdue' && (
-                                    <button onClick={() => onAction('remind-debt', tenant)} className="text-[9px] font-black text-rose-600 uppercase tracking-widest underline decoration-dotted mt-1">Nhắc nợ</button>
-                                 )}
-                              </div>
-                           </div>
-                        ))}
-                        {!tenant.paymentHistory && <p className="text-center text-slate-400 italic text-sm py-4">Chưa có lịch sử thanh toán</p>}
+                           );
+                        })}
+                        {(!tenant.invoices || tenant.invoices.length === 0) && <p className="text-center text-slate-400 italic text-sm py-4">Chưa có lịch sử hóa đơn</p>}
                      </div>
                   </div>
                )}

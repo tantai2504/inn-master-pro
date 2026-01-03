@@ -112,5 +112,14 @@ Route::prefix('v1')->group(function () {
         // Batch 6: AI Optimization Endpoints
         Route::get('/properties/{property}/rental-summary', [DashboardController::class, 'rentalSummary']);
         Route::get('/properties/{property}/rental-worklist', [DashboardController::class, 'rentalWorklist']);
+
+        // System Settings
+        Route::get('/settings', [App\Http\Controllers\Api\V1\SystemSettingController::class, 'index']);
+        Route::post('/settings', [App\Http\Controllers\Api\V1\SystemSettingController::class, 'update']);
+        
+        // Zalo API
+        Route::post('/zalo/profile', function(Request $request, \App\Services\ZaloService $zalo) {
+            return $zalo->getProfileByPhone($request->phone);
+        });
     });
 });

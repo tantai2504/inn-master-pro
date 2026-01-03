@@ -131,13 +131,19 @@ export const MaintenanceBoard: React.FC<MaintenanceBoardProps> = ({ tickets, onS
                         <div className="flex items-center gap-2 mb-2">
                            <span className={`text-sm font-black ${ticket.type === 'electric' ? 'text-amber-500' :
                                  ticket.type === 'water' ? 'text-blue-500' :
-                                    ticket.type === 'internet' ? 'text-indigo-500' : 'text-slate-600'
+                                    ticket.type === 'ac' ? 'text-cyan-500' :
+                                       ticket.type === 'internet' ? 'text-indigo-500' : 'text-slate-600'
                               }`}>
-                              {ticket.type === 'electric' ? '⚡ Điện' : ticket.type === 'water' ? '💧 Nước' : ticket.type === 'ac' ? '❄️ Máy lạnh' : ticket.type === 'internet' ? '🌐 Mạng' : '🛠️ ' + ticket.type}
+                              {ticket.type === 'electric' ? '⚡ Điện' :
+                                 ticket.type === 'water' ? '💧 Nước' :
+                                    ticket.type === 'ac' ? '❄️ Máy lạnh' :
+                                       ticket.type === 'internet' ? '🌐 Mạng' : '🛠️ ' + (ticket.type === 'other' ? 'Phát sinh' : ticket.type)}
                            </span>
                            <span className="text-xs text-slate-300">•</span>
-                           <span className={`text-xs font-bold uppercase ${ticket.status === 'open' ? 'text-rose-500' : ticket.status === 'in_progress' ? 'text-indigo-500' : 'text-emerald-500'
-                              }`}>{ticket.status === 'open' ? 'Mới' : ticket.status === 'in_progress' ? 'Đang sửa' : 'Xong'}</span>
+                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${ticket.status === 'open' ? 'bg-rose-50 text-rose-500' :
+                                 ticket.status === 'in_progress' ? 'bg-indigo-50 text-indigo-500' :
+                                    'bg-emerald-50 text-emerald-500'
+                              }`}>{ticket.status === 'open' ? 'Chưa nhận' : ticket.status === 'in_progress' ? 'Đang sửa' : 'Đã xong'}</span>
                         </div>
                         <p className="text-sm font-medium text-slate-600 line-clamp-3 leading-relaxed bg-slate-50 p-3 rounded-xl min-h-[4.5rem]">
                            {ticket.description}

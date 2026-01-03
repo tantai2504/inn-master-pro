@@ -78,7 +78,12 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ ticket, 
                            {ticket.status === 'open' ? 'Mới' : ticket.status === 'in_progress' ? 'Đang xử lý' : ticket.status === 'done' ? 'Đã xong' : 'Hủy'}
                         </span>
                      </div>
-                     <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1 capitalize">{typeLabel === 'electric' ? 'Sự cố Điện' : typeLabel === 'water' ? 'Sự cố Nước' : typeLabel}</h2>
+                     <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1 capitalize">
+                        {typeLabel === 'electric' ? '⚡ Sự cố Điện' :
+                           typeLabel === 'water' ? '💧 Sự cố Nước' :
+                              typeLabel === 'ac' ? '❄️ Máy lạnh' :
+                                 typeLabel === 'internet' ? '🌐 Mạng/Wifi' : '🛠️ ' + (typeLabel === 'other' ? 'Vấn đề phát sinh' : typeLabel)}
+                     </h2>
                      <div className="flex items-center text-slate-500 text-xs font-bold">
                         <Icon name="Home" className="w-4 h-4 mr-1" />
                         {roomName}

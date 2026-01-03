@@ -53,20 +53,47 @@ class AiController extends Controller
         $range = $request->range ?? '30d';
         $mode = $request->mode ?? 'quick';
 
-        // Use DashboardController for consistent structure with the frontend useDashboard hook
+        // Use DashboardController for data
         $dashboardController = new DashboardController();
         $kpis = $dashboardController->kpis($request)->getData();
-        $workboard = $dashboardController->worklist($request)->getData();
+        $worklistData = $dashboardController->worklist($request)->getData();
 
-        // Generate AI insights (MVP: rule-based, can integrate real AI later)
-        $summary = $this->generateSummary($kpis, $workboard);
-        $insights = $this->generateInsights($kpis, $workboard);
-        $actions = $this->generateActions($kpis, $workboard);
+        // Check if API Key exists
+        $apiKey = env('VITE_GEMINI_API_KEY');
+        if (!$apiKey) {
+            return response()->json([
+                'summary' => $this->generateSummary($kpis, $worklistData),
+                'insights' => $this->generateInsights($kpis, $worklistData),
+                'priority_actions' => $this->generateActions($kpis, $worklistData)
+            ]);
+        }
 
+        // Call Gemini for full analysis
+        $contextData = [
+            'kpis' => $kpis,
+            'worklist' => $worklistData
+        ];
+
+        $aiResponse = $this->callGeminiAI(
+            "Phân tích toàn bộ hệ thống quản lý nhà trọ dựa trên dữ liệu KPIs và danh sách việc cần làm đính kèm. Hãy đưa ra nhận định chiến lược và hành động ưu tiên.",
+            ['type' => 'ceo', 'property_id' => $propertyId],
+            $contextData,
+            $mode
+        );
+
+        $structured = $aiResponse['structured'] ?? [];
+
+        // Transform Gemini response back to the format expected by CEO Command Center
         return response()->json([
-            'summary' => $summary,
-            'insights' => $insights,
-            'priority_actions' => $actions
+            'summary' => $structured['summary'] ?? $aiResponse['answer'],
+            'insights' => $structured['details'] ?? [],
+            'priority_actions' => array_map(function($a) {
+                return [
+                    'type' => $a['type'] === 'risk' ? 'risk' : 'opportunity', // Map Gemini types to FE types
+                    'text' => $a['label'] ?? 'Hành động đề xuất',
+                    'action_link' => $a['payload']['moduleId'] ?? 'dashboard'
+                ];
+            }, $structured['actions'] ?? [])
         ]);
     }
 
@@ -183,7 +210,7 @@ class AiController extends Controller
             $contextSummary = $this->buildContextSummary($context, $contextData);
             
             // Prepare Gemini request (using header for API key)
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent";
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent";
             
             $payload = [
                 'contents' => [
@@ -204,6 +231,11 @@ class AiController extends Controller
                     'responseSchema' => [
                         'type' => 'object',
                         'properties' => [
+                            'mode' => [
+                                'type' => 'string',
+                                'enum' => ['casual', 'structured']
+                            ],
+                            'message' => ['type' => 'string'],
                             'summary' => ['type' => 'string'],
                             'details' => [
                                 'type' => 'array',
@@ -222,12 +254,12 @@ class AiController extends Controller
                                 ]
                             ]
                         ],
-                        'required' => ['summary', 'details', 'actions']
+                        'required' => ['mode', 'message', 'summary', 'details', 'actions']
                     ]
                 ]
             ];
 
-            $response = Http::timeout(10)
+            $response = Http::timeout(30)
                 ->withHeaders([
                     'x-goog-api-key' => $apiKey,
                     'Content-Type' => 'application/json'
@@ -260,32 +292,37 @@ class AiController extends Controller
     {
         $basePrompt = "Bạn là InnMaster AI - Trợ lý thông minh cho quản lý nhà trọ.\n\n";
         $basePrompt .= "NHIỆM VỤ: Phân tích dữ liệu và đưa ra khuyến nghị hành động cụ thể.\n\n";
-        $basePrompt .= "QUY TẮC:\n";
+        $basePrompt .= "QUY TẮC BẮT BUỘC:\n";
         $basePrompt .= "1. Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào vấn đề\n";
-        $basePrompt .= "2. 'summary': Kết luận chính (1 câu)\n";
-        $basePrompt .= "3. 'details': Tối đa 3 điểm phân tích quan trọng\n";
-        $basePrompt .= "4. 'actions': 1-3 hành động cụ thể người dùng có thể thực hiện\n\n";
+        $basePrompt .= "2. 'summary': Kết luận chính (1 câu). KHÔNG lặp lại ký tự hoặc số vô nghĩa.\n";
+        $basePrompt .= "3. 'details': Tối đa 3 điểm phân tích quan trọng với số liệu thực tế.\n";
+        $basePrompt .= "4. 'actions': 1-3 hành động cụ thể người dùng có thể thực hiện.\n";
+        $basePrompt .= "5. NGHIÊM CẤM sinh ra chuỗi số lặp lại như 010203... hoặc bất kỳ rác dữ liệu nào.\n\n";
 
         switch ($contextType) {
             case 'ceo':
                 $basePrompt .= "CONTEXT: CEO Dashboard - Tổng quan chiến lược\n";
                 $basePrompt .= "FOCUS: KPIs, xu hướng, rủi ro, cơ hội tăng trưởng\n";
                 break;
-            case 'billing':
-                $basePrompt .= "CONTEXT: Billing & AR - Quản lý công nợ\n";
-                $basePrompt .= "FOCUS: Hóa đơn quá hạn, dòng tiền, thu nợ\n";
-                break;
-            case 'room':
-                $basePrompt .= "CONTEXT: Room Management - Quản lý phòng\n";
-                $basePrompt .= "FOCUS: Tỷ lệ lấp đầy, phòng trống, giá thuê\n";
-                break;
             case 'tenant':
+            case 'tenants':
                 $basePrompt .= "CONTEXT: Tenant Management - Quản lý khách thuê\n";
                 $basePrompt .= "FOCUS: Hợp đồng, gia hạn, khách tiềm năng\n";
                 break;
             case 'ticket':
+            case 'tickets':
                 $basePrompt .= "CONTEXT: Maintenance - Bảo trì sửa chữa\n";
                 $basePrompt .= "FOCUS: Sự cố, SLA, chi phí bảo trì\n";
+                break;
+            case 'billing':
+            case 'invoices':
+                $basePrompt .= "CONTEXT: Billing & AR - Quản lý công nợ\n";
+                $basePrompt .= "FOCUS: Hóa đơn quá hạn, dòng tiền, thu nợ\n";
+                break;
+            case 'room':
+            case 'rooms':
+                $basePrompt .= "CONTEXT: Room Management - Quản lý phòng\n";
+                $basePrompt .= "FOCUS: Tỷ lệ lấp đầy, phòng trống, giá thuê\n";
                 break;
         }
 
@@ -302,15 +339,15 @@ class AiController extends Controller
     {
         $summary = "Type: " . $context['type'] . "\n";
         
-        if ($context['type'] === 'ceo' && isset($contextData->kpis)) {
-            $kpis = $contextData->kpis;
+        if ($context['type'] === 'ceo' && $contextData) {
+            $kpis = $contextData;
             $summary .= "KPIs:\n";
-            $summary .= "- Occupancy: {$kpis->occupancy_rate}%\n";
-            $summary .= "- Expected Revenue: " . number_format($kpis->expected_total) . "đ\n";
-            $summary .= "- Collected: " . number_format($kpis->collected_total) . "đ\n";
-            $summary .= "- Balance: " . number_format($kpis->balance_total) . "đ\n";
-            $summary .= "- Overdue Invoices: {$kpis->overdue_count}\n";
-            $summary .= "- Overdue Tickets: {$kpis->tickets_overdue_count}\n";
+            $summary .= "- Occupancy: " . ($kpis->occupancy->rate ?? 0) . "%\n";
+            $summary .= "- Expected Revenue: " . number_format($kpis->revenue->expected ?? 0) . "đ\n";
+            $summary .= "- Collected: " . number_format($kpis->revenue->collected ?? 0) . "đ\n";
+            $summary .= "- Balance: " . number_format($kpis->ar->total ?? 0) . "đ\n";
+            $summary .= "- Overdue Invoices: " . ($kpis->overdue->count ?? 0) . "\n";
+            $summary .= "- Overdue Tickets: " . ($kpis->maintenance->overdue ?? 0) . "\n";
         } elseif ($context['type'] === 'room' && $contextData) {
             $summary .= "Room: {$contextData->code}\n";
             $summary .= "Status: {$contextData->status}\n";
@@ -324,11 +361,25 @@ class AiController extends Controller
             $summary .= "Paid: " . number_format($contextData->paid_amount) . "đ\n";
             $summary .= "Balance: " . number_format($contextData->balance) . "đ\n";
             $summary .= "Status: {$contextData->status}\n";
+        } elseif ($context['type'] === 'tenant' && $contextData) {
+            $summary .= "Tenant: {$contextData->full_name}\n";
+            $summary .= "Phone: {$contextData->phone}\n";
+            if ($contextData->contracts) {
+                $summary .= "Active Contracts: " . $contextData->contracts->where('status', 'active')->count() . "\n";
+            }
         } elseif ($context['type'] === 'ticket' && $contextData) {
             $summary .= "Ticket ID: {$contextData->id}\n";
             $summary .= "Type: {$contextData->type}\n";
             $summary .= "Priority: {$contextData->priority}\n";
             $summary .= "Status: {$contextData->status}\n";
+        } elseif ($context['type'] === 'rooms' && $contextData) {
+            $summary .= "Total Rooms: " . count($contextData) . "\n";
+        } elseif ($context['type'] === 'tenants' && $contextData) {
+            $summary .= "Total Tenants: " . count($contextData) . "\n";
+        } elseif ($context['type'] === 'invoices' && $contextData) {
+            $summary .= "Total Invoices: " . count($contextData) . "\n";
+        } elseif ($context['type'] === 'tickets' && $contextData) {
+            $summary .= "Total Tickets: " . count($contextData) . "\n";
         }
 
         return $summary;
@@ -342,9 +393,9 @@ class AiController extends Controller
 
         switch ($type) {
             case 'ceo':
-                $overviewController = new CeoController();
-                $req = new Request(['property_id' => $propertyId, 'range' => '30d']);
-                return $overviewController->overview($req)->getData();
+                $dashboardController = new DashboardController();
+                $req = new Request(['property_id' => $propertyId]);
+                return $dashboardController->kpis($req)->getData();
 
             case 'room':
                 return $id ? Room::with(['contracts.tenant', 'tickets'])->find($id) : null;

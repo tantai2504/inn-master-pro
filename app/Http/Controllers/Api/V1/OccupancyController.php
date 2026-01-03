@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Room;
 use App\Models\Tenant;
 use App\Models\Contract;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -74,9 +76,54 @@ class OccupancyController extends Controller
             $room->status = 'occupied';
             $room->save();
 
+            // GENERATE INITIAL INVOICE
+            $invoice = Invoice::create([
+                'property_id' => $room->property_id,
+                'room_id' => $room->id,
+                'tenant_id' => $tenant->id,
+                'contract_id' => $contract->id,
+                'month' => $start->format('Y-m'),
+                'period_start' => $start->toDateString(),
+                'period_end' => $start->copy()->addMonth()->subDay()->toDateString(),
+                'due_date' => $start->toDateString(), // Due immediately on check-in
+                'status' => 'unpaid',
+                'total_amount' => 0, // Will update below
+                'paid_amount' => 0,
+                'balance' => 0,
+            ]);
+
+            $rentItem = InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'type' => 'rent',
+                'description' => 'Tiền thuê tháng đầu (' . $start->format('d/m') . ' - ' . $start->copy()->addMonth()->subDay()->format('d/m') . ')',
+                'unit_price' => $data['rent_amount'],
+                'quantity' => 1,
+                'amount' => $data['rent_amount']
+            ]);
+
+            $total = $data['rent_amount'];
+
+            if (!empty($data['deposit_amount']) && $data['deposit_amount'] > 0) {
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'type' => 'deposit',
+                    'description' => 'Tiền cọc hợp đồng',
+                    'unit_price' => $data['deposit_amount'],
+                    'quantity' => 1,
+                    'amount' => $data['deposit_amount']
+                ]);
+                $total += $data['deposit_amount'];
+            }
+
+            $invoice->update([
+                'total_amount' => $total,
+                'balance' => $total
+            ]);
+
             return response()->json([
                 'message' => 'Checked in',
                 'contract' => $contract,
+                'invoice' => $invoice->load('items'),
                 'room' => $room->fresh()->load('property')
             ], 201);
         });

@@ -13,7 +13,7 @@ class TicketController extends Controller
     public function index(Request $request)
     {
         // 1. Base Query
-        $query = MaintenanceTicket::with(['room:id,code', 'assignee:id,name']);
+        $query = MaintenanceTicket::with(['room:id,code', 'assignee:id,name', 'events.user:id,name']);
 
         // 2. Filter Logic
         if ($propId = $request->property_id) {
@@ -29,9 +29,11 @@ class TicketController extends Controller
         }
 
         if ($q = $request->get('q')) {
-             $query->whereHas('room', function($sq) use ($q) {
-                 $sq->where('code', 'like', "%{$q}%");
-             })->orWhere('description', 'like', "%{$q}%");
+            $query->where(function($group) use ($q) {
+                $group->whereHas('room', function($sq) use ($q) {
+                    $sq->where('code', 'like', "%{$q}%");
+                })->orWhere('description', 'like', "%{$q}%");
+            });
         }
 
         // 3. Sorting

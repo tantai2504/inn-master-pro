@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icons';
 import { SettingsActionModal } from './SettingsActionModal';
-import { authApi, adminApi, propertyApi, templateApi } from '../services/api';
+import { authApi, adminApi, propertyApi, templateApi, systemApi } from '../services/api';
 
 interface SettingsBoardProps {
    currentUser?: any;
@@ -23,6 +23,7 @@ export const SettingsBoard: React.FC<SettingsBoardProps> = ({ currentUser }) => 
    const [roles, setRoles] = useState<any[]>([]); // This stores users list
    const [templates, setTemplates] = useState<any[]>([]);
    const [logs, setLogs] = useState<any[]>([]);
+   const [systemSettings, setSystemSettings] = useState<any>({});
    const [loading, setLoading] = useState(false);
 
    // Template Editor State
@@ -64,6 +65,9 @@ export const SettingsBoard: React.FC<SettingsBoardProps> = ({ currentUser }) => 
             } else if (activeTab === 'logs') {
                const res = await adminApi.getLogs();
                setLogs(res.data?.data || []); // Paginated response usually has data field
+            } else if (activeTab === 'general') {
+               const res = await systemApi.getSettings();
+               setSystemSettings(res.data.settings || {});
             }
          } catch (e) {
             console.error("Fetch error:", e);
@@ -455,40 +459,72 @@ export const SettingsBoard: React.FC<SettingsBoardProps> = ({ currentUser }) => 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                      {/* System Info */}
                      <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100">
-                        <h4 className="font-bold text-slate-800 mb-4">Thông tin hệ thống</h4>
+                        <h4 className="font-bold text-slate-800 mb-4 flex items-center">
+                           <Icon name="Settings" className="w-5 h-5 mr-2 text-slate-400" />
+                           Thông tin hệ thống
+                        </h4>
                         <div className="space-y-3">
                            <div>
                               <label className="text-[10px] font-black uppercase text-slate-400">Tên hệ thống</label>
-                              <input type="text" defaultValue="Hệ thống quản lý nhà trọ" className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold" />
+                              <input
+                                 type="text"
+                                 value={systemSettings.system_name || 'Hệ thống quản lý nhà trọ'}
+                                 onChange={(e) => setSystemSettings({ ...systemSettings, system_name: e.target.value })}
+                                 className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold"
+                              />
                            </div>
                            <div>
                               <label className="text-[10px] font-black uppercase text-slate-400">Đơn vị tiền tệ</label>
-                              <select className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold">
-                                 <option>VND (đ)</option>
-                                 <option>USD ($)</option>
+                              <select
+                                 value={systemSettings.currency || 'VND'}
+                                 onChange={(e) => setSystemSettings({ ...systemSettings, currency: e.target.value })}
+                                 className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold"
+                              >
+                                 <option value="VND">VND (đ)</option>
+                                 <option value="USD">USD ($)</option>
                               </select>
                            </div>
                         </div>
                      </div>
 
-                     {/* Default Prices */}
-                     <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100">
-                        <h4 className="font-bold text-slate-800 mb-4">Giá dịch vụ mặc định</h4>
+                     {/* Zalo API Config */}
+                     <div className="p-6 bg-blue-50/50 rounded-3xl border border-blue-100">
+                        <h4 className="font-bold text-blue-800 mb-4 flex items-center">
+                           <Icon name="Send" className="w-5 h-5 mr-2 text-blue-500" />
+                           Cấu hình Zalo Auto
+                        </h4>
                         <div className="space-y-3">
                            <div>
-                              <label className="text-[10px] font-black uppercase text-slate-400">Giá điện (kWh)</label>
-                              <input type="number" defaultValue="3500" className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold" />
+                              <label className="text-[10px] font-black uppercase text-blue-400">Zalo API Key (auto.sanwp.com)</label>
+                              <input
+                                 type="password"
+                                 value={systemSettings.zalo_api_key || ''}
+                                 onChange={(e) => setSystemSettings({ ...systemSettings, zalo_api_key: e.target.value })}
+                                 placeholder="Nhập API Key ở đây..."
+                                 className="w-full p-3 mt-1 bg-white rounded-xl border border-blue-200 text-sm font-bold focus:ring-2 focus:ring-blue-500"
+                              />
                            </div>
-                           <div>
-                              <label className="text-[10px] font-black uppercase text-slate-400">Giá nước (người/khối)</label>
-                              <input type="number" defaultValue="15000" className="w-full p-3 mt-1 bg-white rounded-xl border border-slate-200 text-sm font-bold" />
-                           </div>
-                           <p className="text-[10px] text-slate-400 italic mt-2">* Giá này sẽ được áp dụng khi tạo phòng mới nếu không cấu hình riêng.</p>
+                           <p className="text-[10px] text-blue-500 italic mt-2">
+                              * Dùng để tự động nhắc nợ và lấy thông tin khách thuê qua số điện thoại.
+                           </p>
                         </div>
                      </div>
                   </div>
                   <div className="mt-6 flex justify-end">
-                     <button className="px-6 py-3 bg-slate-900 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg hover:bg-slate-800 transition-all">Lưu cấu hình</button>
+                     <button
+                        onClick={async () => {
+                           try {
+                              await systemApi.updateSettings(systemSettings);
+                              alert("Đã lưu cấu hình thành công!");
+                           } catch (e) {
+                              alert("Lỗi khi lưu cấu hình");
+                           }
+                        }}
+                        className="px-8 py-4 bg-slate-900 text-white font-black rounded-2xl uppercase text-xs tracking-widest shadow-xl hover:bg-slate-800 transition-all flex items-center"
+                     >
+                        <Icon name="CheckCircle" className="w-4 h-4 mr-2" />
+                        Lưu cấu hình
+                     </button>
                   </div>
                </div>
             )}

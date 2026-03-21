@@ -4,10 +4,47 @@ import { AISmartResponse } from "../types";
 
 export class GeminiService {
     private ai: GoogleGenAI;
-    private readonly MODEL_NAME = 'gemini-2.0-flash-exp';
+    private readonly MODEL_NAME = 'gemini-2.5-flash';
 
     constructor() {
         this.ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
+    }
+
+    private minifyContext(context: any) {
+        if (!context) return null;
+        
+        // Truncate large data arrays or unnecessary fields
+        const minified = { ...context };
+        
+        if (minified.data) {
+            if (Array.isArray(minified.data)) {
+                // If it's a list, only keep top 10 and essential fields
+                minified.data = minified.data.slice(0, 10).map((item: any) => ({
+                    id: item.id,
+                    name: item.name || item.full_name || item.code,
+                    status: item.status,
+                    amount: item.total_amount || item.amount || item.price,
+                    date: item.created_at || item.due_date
+                }));
+            } else {
+                // If it's a single object, remove heavy relations like logs, events, etc.
+                const clean: any = { ...minified.data };
+                delete clean.logs;
+                delete clean.events;
+                delete clean.history;
+                delete clean.updated_at;
+                delete clean.created_at;
+                
+                // Deep clean relations if they exist
+                if (clean.contracts) clean.contracts = clean.contracts.slice(0, 3);
+                if (clean.items) clean.items = clean.items.slice(0, 5);
+                if (clean.payments) clean.payments = clean.payments.slice(0, 3);
+                
+                minified.data = clean;
+            }
+        }
+        
+        return minified;
     }
 
     private getSystemPrompt() {
@@ -77,21 +114,12 @@ PHÂN TÍCH CỤ THỂ (có số liệu):
         try {
             this.ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
 
-            const contents = messages.map(msg => ({
-                role: msg.role === 'user' ? 'user' : 'model',
-                parts: [{ text: msg.content }]
-            }));
-
-            const lastUserIndex = contents.length - 1;
-            if (lastUserIndex >= 0 && contents[lastUserIndex].role === 'user') {
-                contents[lastUserIndex].parts.push({
-                    text: `\n\nCONTEXT: ${JSON.stringify(context)}`
-                });
-            }
+            const lastMsg = messages[messages.length - 1];
+            const prompt = `${this.getSystemPrompt()}\n\nCONTEXT: ${JSON.stringify(this.minifyContext(context))}\n\nUSER QUERY: ${lastMsg.content}`;
 
             const response = await this.ai.models.generateContent({
                 model: this.MODEL_NAME,
-                contents: contents,
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
                 config: {
                     temperature: 0.7,
                     topK: 40,
@@ -145,9 +173,14 @@ PHÂN TÍCH CỤ THỂ (có số liệu):
             const jsonText = response.text;
             if (!jsonText) throw new Error("Empty response");
 
+            let cleanText = jsonText;
+            if (cleanText.includes('```')) {
+                cleanText = cleanText.replace(/```json\n?/g, '').replace(/```/g, '').trim();
+            }
+
             let parsed;
             try {
-                parsed = JSON.parse(jsonText);
+                parsed = JSON.parse(cleanText);
             } catch (parseError) {
                 console.error("JSON Parse Error:", parseError);
                 console.error("Raw response:", jsonText);

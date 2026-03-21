@@ -87,7 +87,7 @@ class AiController extends Controller
         return response()->json([
             'summary' => $structured['summary'] ?? $aiResponse['answer'],
             'insights' => $structured['details'] ?? [],
-            'priority_actions' => array_map(function($a) {
+            'priority_actions' => array_map(function ($a) {
                 return [
                     'type' => $a['type'] === 'risk' ? 'risk' : 'opportunity', // Map Gemini types to FE types
                     'text' => $a['label'] ?? 'Hành động đề xuất',
@@ -125,14 +125,14 @@ class AiController extends Controller
         if (($kpis->maintenance->overdue ?? 0) > 0) {
             $insights[] = "Tồn đọng " . $kpis->maintenance->overdue . " yêu cầu sửa chữa chưa hoàn thành.";
         }
-        
+
         return $insights ?: ["Tất cả chỉ số vận hành đang nằm trong vùng an toàn."];
     }
 
     private function generateActions($kpis, $workboard)
     {
         $actions = [];
-        
+
         if (($kpis->overdue->count ?? 0) > 0) {
             $actions[] = [
                 'type' => 'risk',
@@ -157,11 +157,13 @@ class AiController extends Controller
             ];
         }
 
-        return $actions ?: [[
-            'type' => 'opportunity',
-            'text' => 'Xem báo cáo chi tiết tháng',
-            'action_link' => 'dashboard'
-        ]];
+        return $actions ?: [
+            [
+                'type' => 'opportunity',
+                'text' => 'Xem báo cáo chi tiết tháng',
+                'action_link' => 'dashboard'
+            ]
+        ];
     }
 
     /**
@@ -197,7 +199,7 @@ class AiController extends Controller
     private function callGeminiAI($message, $context, $contextData, $mode)
     {
         $apiKey = env('VITE_GEMINI_API_KEY');
-        
+
         if (!$apiKey) {
             return $this->getFallbackResponse($message, $context, $contextData);
         }
@@ -205,19 +207,17 @@ class AiController extends Controller
         try {
             // Build system prompt
             $systemPrompt = $this->buildSystemPrompt($context['type']);
-            
+
             // Build context summary
             $contextSummary = $this->buildContextSummary($context, $contextData);
-            
+
             // Prepare Gemini request (using header for API key)
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent";
-            
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+
             $payload = [
                 'contents' => [
                     [
                         'parts' => [
-                            ['text' => $systemPrompt],
-                            ['text' => "CONTEXT DATA:\n" . $contextSummary],
                             ['text' => "USER QUERY: " . $message]
                         ]
                     ]
@@ -269,11 +269,16 @@ class AiController extends Controller
             if ($response->successful()) {
                 $data = $response->json();
                 $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
-                
+
                 if ($text) {
+                    // Clean possible markdown backticks
+                    $text = preg_replace('/```json\s*/i', '', $text);
+                    $text = preg_replace('/```/i', '', $text);
+                    $text = trim($text);
+
                     $parsed = json_decode($text, true);
                     return [
-                        'answer' => $parsed['summary'] ?? 'AI response received',
+                        'answer' => $parsed['summary'] ?? ($parsed['message'] ?? 'AI response received'),
                         'structured' => $parsed
                     ];
                 }
@@ -338,48 +343,31 @@ class AiController extends Controller
     private function buildContextSummary($context, $contextData)
     {
         $summary = "Type: " . $context['type'] . "\n";
-        
+
         if ($context['type'] === 'ceo' && $contextData) {
             $kpis = $contextData;
-            $summary .= "KPIs:\n";
-            $summary .= "- Occupancy: " . ($kpis->occupancy->rate ?? 0) . "%\n";
-            $summary .= "- Expected Revenue: " . number_format($kpis->revenue->expected ?? 0) . "đ\n";
-            $summary .= "- Collected: " . number_format($kpis->revenue->collected ?? 0) . "đ\n";
-            $summary .= "- Balance: " . number_format($kpis->ar->total ?? 0) . "đ\n";
-            $summary .= "- Overdue Invoices: " . ($kpis->overdue->count ?? 0) . "\n";
-            $summary .= "- Overdue Tickets: " . ($kpis->maintenance->overdue ?? 0) . "\n";
+            $summary .= "KPIs: Occ:" . ($kpis->occupancy->rate ?? 0) . "%, Rev:" . number_format($kpis->revenue->collected ?? 0) . "/" . number_format($kpis->revenue->expected ?? 0) . "đ, Bal:" . number_format($kpis->ar->total ?? 0) . "đ, OverdueInv:" . ($kpis->overdue->count ?? 0) . ", OverdueTix:" . ($kpis->maintenance->overdue ?? 0) . "\n";
         } elseif ($context['type'] === 'room' && $contextData) {
-            $summary .= "Room: {$contextData->code}\n";
-            $summary .= "Status: {$contextData->status}\n";
-            $summary .= "Price: " . number_format($contextData->price_month) . "đ/month\n";
+            $summary .= "Room:{$contextData->code} Status:{$contextData->status} Price:" . number_format($contextData->price_month) . "đ\n";
             if ($contextData->contracts) {
-                $summary .= "Active Contracts: " . $contextData->contracts->where('status', 'active')->count() . "\n";
+                $summary .= "ActContracts:" . $contextData->contracts->where('status', 'active')->count() . "\n";
             }
         } elseif ($context['type'] === 'billing' && $contextData) {
-            $summary .= "Invoice ID: {$contextData->id}\n";
-            $summary .= "Total: " . number_format($contextData->total_amount) . "đ\n";
-            $summary .= "Paid: " . number_format($contextData->paid_amount) . "đ\n";
-            $summary .= "Balance: " . number_format($contextData->balance) . "đ\n";
-            $summary .= "Status: {$contextData->status}\n";
+            $summary .= "InvID:{$contextData->id} Total:" . number_format($contextData->total_amount) . "đ Paid:" . number_format($contextData->paid_amount) . "đ Bal:" . number_format($contextData->balance) . "đ Status:{$contextData->status}\n";
         } elseif ($context['type'] === 'tenant' && $contextData) {
-            $summary .= "Tenant: {$contextData->full_name}\n";
-            $summary .= "Phone: {$contextData->phone}\n";
+            $summary .= "Tenant:{$contextData->full_name} Phone:{$contextData->phone}\n";
             if ($contextData->contracts) {
-                $summary .= "Active Contracts: " . $contextData->contracts->where('status', 'active')->count() . "\n";
+                $summary .= "ActContracts:" . $contextData->contracts->where('status', 'active')->count() . "\n";
             }
         } elseif ($context['type'] === 'ticket' && $contextData) {
-            $summary .= "Ticket ID: {$contextData->id}\n";
-            $summary .= "Type: {$contextData->type}\n";
-            $summary .= "Priority: {$contextData->priority}\n";
-            $summary .= "Status: {$contextData->status}\n";
-        } elseif ($context['type'] === 'rooms' && $contextData) {
-            $summary .= "Total Rooms: " . count($contextData) . "\n";
-        } elseif ($context['type'] === 'tenants' && $contextData) {
-            $summary .= "Total Tenants: " . count($contextData) . "\n";
-        } elseif ($context['type'] === 'invoices' && $contextData) {
-            $summary .= "Total Invoices: " . count($contextData) . "\n";
-        } elseif ($context['type'] === 'tickets' && $contextData) {
-            $summary .= "Total Tickets: " . count($contextData) . "\n";
+            $summary .= "TixID:{$contextData->id} Type:{$contextData->type} Pri:{$contextData->priority} Status:{$contextData->status}\n";
+        } elseif (str_contains($context['type'], 's') && (is_array($contextData) || is_countable($contextData))) {
+            $summary .= "Total " . $context['type'] . ": " . count($contextData) . "\n";
+            // Map first 5 items only
+            $items = collect($contextData)->take(5)->map(function ($i) {
+                return ($i->code ?? $i->id ?? $i->full_name ?? 'Item');
+            })->implode(', ');
+            $summary .= "TopItems: " . $items . "\n";
         }
 
         return $summary;
@@ -423,8 +411,8 @@ class AiController extends Controller
         if (str_contains($lowerMessage, 'doanh thu') || str_contains($lowerMessage, 'revenue')) {
             if ($type === 'ceo' && isset($contextData->kpis)) {
                 return [
-                    'answer' => "Doanh thu đã thu: " . number_format($contextData->kpis->collected_total) . "đ / " . 
-                                number_format($contextData->kpis->expected_total) . "đ dự kiến.",
+                    'answer' => "Doanh thu đã thu: " . number_format($contextData->kpis->collected_total) . "đ / " .
+                        number_format($contextData->kpis->expected_total) . "đ dự kiến.",
                     'structured' => [
                         'summary' => "Tỷ lệ thu đạt " . round(($contextData->kpis->collected_total / max($contextData->kpis->expected_total, 1)) * 100, 1) . "%",
                         'details' => [

@@ -210,6 +210,8 @@ export interface AIAction {
 }
 
 export interface AISmartResponse {
+  mode?: 'casual' | 'structured';
+  message?: string;
   summary: string; // Decision line
   details: string[]; // 3 bullets
   actions: AIAction[]; // Next actions
